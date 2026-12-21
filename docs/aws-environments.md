@@ -86,6 +86,12 @@ Local deployments run checks and build first. Staging/production use the approve
 
 ## Existing installation and recovery
 
+### OIDC role assumption denied
+
+If AWS returns `Not authorized to perform sts:AssumeRoleWithWebIdentity`, inspect the workflow's **Show OIDC identity metadata** step. It prints the subject/audience and selected role, never the token. Compare them with the role's IAM trust policy, including the provider account and environment name. For development the environment is `development`, not `dev`.
+
+Repositories using immutable subjects include numeric IDs in the repository segment. If the diagnostic subject is `repo:owner@123/repo@456:environment:development`, rerun the original development bootstrap command with `--oidc-repository 'owner@123/repo@456'` to update its deployment access stack. Use the actual values from the diagnostic. Do not broaden the trust with wildcards. Also confirm the GitHub environment's `AWS_DEPLOY_ROLE_ARN` points to that account's `ReleaseStride-dev-GitHubDeploy` role. Custom subject templates require a matching explicit IAM trust policy.
+
 The existing `npm run deploy` and CDK commands without environment context still target legacy `GitPipeline` / `git-pipeline/config`. The four new stacks do not migrate or overwrite that installation. Decide separately how to migrate existing users/data before retiring it.
 
 For manual template review, build and synthesize the selected environment:

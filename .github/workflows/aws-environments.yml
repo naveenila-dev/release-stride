@@ -133,6 +133,8 @@ jobs:
           node-version: '26'
           cache: npm
       - run: npm ci
+      - name: Show OIDC identity metadata for trust troubleshooting
+        run: node scripts/check-oidc.mjs
       - name: Assume this environment's AWS role
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
