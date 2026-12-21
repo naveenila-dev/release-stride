@@ -1,0 +1,145 @@
+name: AWS environments
+
+on:
+  pull_request:
+    branches: [dev, qa, stage, main]
+  push:
+    branches: [dev, qa, stage, main]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  checks:
+    name: Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      environment_key: ${{ steps.target.outputs.environment_key }}
+      github_environment: ${{ steps.target.outputs.github_environment }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:deployment
+      - run: npm run build
+      - name: Validate all four CloudFormation templates offline
+        env:
+          CDK_DEFAULT_ACCOUNT: '111111111111'
+          CDK_DEFAULT_REGION: ap-southeast-2
+        run: |
+          for environment in dev qa stage prod; do
+            npx cdk synth --context "environment=$environment" --output "dist/cdk-$environment" --no-lookups --quiet
+          done
+      - name: Select the branch's deployment target
+        id: target
+        if: github.event_name == 'push'
+        run: |
+          case "$GITHUB_REF" in
+            refs/heads/dev)   environment_key=dev;  github_environment=development ;;
+            refs/heads/qa)    environment_key=qa;   github_environment=qa ;;
+            refs/heads/stage) environment_key=stage; github_environment=staging ;;
+            refs/heads/main)  environment_key=prod; github_environment=production ;;
+            *) echo 'Unsupported deployment branch' >&2; exit 1 ;;
+          esac
+          echo "environment_key=$environment_key" >> "$GITHUB_OUTPUT"
+          echo "github_environment=$github_environment" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    name: Deploy ${{ needs.checks.outputs.github_environment }}
+    if: github.event_name == 'push'
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    # GitHub waits for required reviewers before starting this job. Setup creates
+    # the staging (QA approval) and production (staging validation) review gates.
+    environment:
+      name: ${{ needs.checks.outputs.github_environment }}
+    concurrency:
+      group: aws-deploy-${{ needs.checks.outputs.environment_key }}
+      cancel-in-progress: false
+    env:
+      DEPLOY_ENVIRONMENT: ${{ needs.checks.outputs.environment_key }}
+      DEPLOY_GITHUB_ENVIRONMENT: ${{ needs.checks.outputs.github_environment }}
+      AWS_DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+      AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+    steps:
+      - name: Verify environment configuration and approval gates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          : "${AWS_DEPLOY_ROLE_ARN:?Set AWS_DEPLOY_ROLE_ARN in this GitHub environment}"
+          : "${AWS_ACCOUNT_ID:?Set AWS_ACCOUNT_ID in this GitHub environment}"
+          : "${AWS_REGION:?Set AWS_REGION in this GitHub environment}"
+          [[ "$AWS_ACCOUNT_ID" =~ ^[0-9]{12}$ ]] || { echo 'Invalid AWS_ACCOUNT_ID' >&2; exit 1; }
+
+          gh api --paginate --slurp -H 'X-GitHub-Api-Version: 2026-03-10' \
+            "repos/$GITHUB_REPOSITORY/environments?per_page=100" \
+            > "$RUNNER_TEMP/environments.json"
+          jq -e --arg name "$DEPLOY_GITHUB_ENVIRONMENT" \
+            '[.[].environments[] | select(.name == $name)][0] // error("Environment not configured")' \
+            "$RUNNER_TEMP/environments.json" > "$RUNNER_TEMP/deploy-environment.json"
+          jq -e '.deployment_branch_policy.custom_branch_policies == true and
+            .deployment_branch_policy.protected_branches == false' \
+            "$RUNNER_TEMP/deploy-environment.json" > /dev/null
+          gh api --paginate --slurp -H 'X-GitHub-Api-Version: 2026-03-10' \
+            "repos/$GITHUB_REPOSITORY/environments/$DEPLOY_GITHUB_ENVIRONMENT/deployment-branch-policies?per_page=100" \
+            > "$RUNNER_TEMP/deploy-branches.json"
+          jq -e --arg branch "$GITHUB_REF_NAME" \
+            '[.[].branch_policies[]] | length == 1 and
+              .[0].name == $branch and (.[0].type // "branch") == "branch"' \
+            "$RUNNER_TEMP/deploy-branches.json" > /dev/null
+
+          if [[ "$DEPLOY_ENVIRONMENT" == stage || "$DEPLOY_ENVIRONMENT" == prod ]]; then
+            jq -e 'any(.protection_rules[]?;
+              .type == "required_reviewers" and (.reviewers | length) > 0)' \
+              "$RUNNER_TEMP/deploy-environment.json" > /dev/null || {
+                echo 'Staging and production require an environment approval rule. Run environment setup.' >&2
+                exit 1
+              }
+          fi
+
+          # An old run approved after a newer push must not roll the environment back.
+          current_sha=$(gh api -H 'X-GitHub-Api-Version: 2026-03-10' \
+            "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq '.object.sha')
+          [[ "$current_sha" == "$GITHUB_SHA" ]] || {
+            echo 'This commit is no longer the branch head; deploy the latest run.' >&2
+            exit 1
+          }
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          cache: npm
+      - run: npm ci
+      - name: Assume this environment's AWS role
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          allowed-account-ids: ${{ vars.AWS_ACCOUNT_ID }}
+          role-session-name: release-stride-${{ github.run_id }}
+          unset-current-credentials: true
+      - name: Deploy this commit
+        run: bash scripts/deploy.sh "$DEPLOY_ENVIRONMENT" --ci

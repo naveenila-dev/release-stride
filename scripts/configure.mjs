@@ -1,13 +1,40 @@
 import { SecretsManagerClient, CreateSecretCommand, DescribeSecretCommand } from '@aws-sdk/client-secrets-manager';
 import { randomBytes } from 'node:crypto';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-const { values } = parseArgs({ options: { 'admin-email': { type: 'string' }, 'google-domain': { type: 'string', default: '' } } });
-const email = values['admin-email']?.toLowerCase();
-if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Use: npm run configure -- --admin-email you@company.com [--google-domain company.com]');
-const client = new SecretsManagerClient({});
-try { await client.send(new DescribeSecretCommand({ SecretId: 'git-pipeline/config' })); console.log('Configuration secret already exists; it was not changed.'); }
-catch (e) {
-  if (e.name !== 'ResourceNotFoundException') throw e;
-  await client.send(new CreateSecretCommand({ Name: 'git-pipeline/config', Description: 'ReleaseStride OAuth and GitHub App configuration', SecretString: JSON.stringify({ appUrl: '', authSecret: randomBytes(48).toString('base64url'), adminEmails: [email], allowedEmails: [], allowedGoogleDomain: values['google-domain'], googleClientId: '', googleClientSecret: '', githubClientId: '', githubClientSecret: '', githubAppId: '', githubPrivateKey: '', githubWebhookSecret: randomBytes(32).toString('hex') }) }));
-  console.log('Created git-pipeline/config. Provider credentials must be added after deployment.');
+import { getEnvironment } from '../deployment/environments.mjs';
+
+export async function configure(args = process.argv.slice(2)) {
+  const { values } = parseArgs({ args, options: {
+    environment: { type: 'string' },
+    'admin-email': { type: 'string' },
+    'google-domain': { type: 'string', default: '' }
+  } });
+  const environment = values.environment === undefined ? undefined : getEnvironment(values.environment);
+  const email = values['admin-email']?.trim().toLowerCase();
+  if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    throw new Error('Use: npm run configure -- [--environment dev|qa|stage|prod] --admin-email you@company.com [--google-domain company.com]');
+  }
+  const secretName = environment?.secretName ?? 'git-pipeline/config';
+  const client = new SecretsManagerClient({ region: process.env.AWS_REGION || environment?.region });
+  try {
+    await client.send(new DescribeSecretCommand({ SecretId: secretName }));
+    console.log(`Configuration secret ${secretName} already exists; it was not changed.`);
+  } catch (error) {
+    if (error.name !== 'ResourceNotFoundException') throw error;
+    await client.send(new CreateSecretCommand({
+      Name: secretName,
+      Description: `ReleaseStride ${values.environment ?? 'legacy'} OAuth and GitHub App configuration`,
+      SecretString: JSON.stringify({
+        appUrl: '', authSecret: randomBytes(48).toString('base64url'), adminEmails: [email], allowedEmails: [],
+        allowedGoogleDomain: values['google-domain'], googleClientId: '', googleClientSecret: '',
+        githubClientId: '', githubClientSecret: '', githubAppId: '', githubPrivateKey: '',
+        githubWebhookSecret: randomBytes(32).toString('hex')
+      })
+    }));
+    console.log(`Created ${secretName}. Provider credentials must be added after deployment.`);
+  }
 }
+
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) await configure();

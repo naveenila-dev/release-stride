@@ -78,6 +78,10 @@ New branches use an app-wide sequence: `work/000001`, `work/000002`, and so on. 
 
 This fits a small personal-account deployment without an always-on database, container service, load balancer, or NAT gateway. Storage, Secrets Manager, backups, logs, requests, and builds can still incur charges.
 
+## Deploy dev, QA, staging, and production
+
+Use the [four-environment setup guide](docs/aws-environments.md) for branch-specific AWS stacks, bootstrap/deployment scripts, GitHub Actions, and staging/production approvals. The existing single-stack deployment below remains available for older installations.
+
 ## Deploy to your personal AWS account
 
 Use the complete [AWS deployment guide](docs/aws-deployment.md). The examples use an AWS CLI profile named **`git-pipeline`** and the **`ap-southeast-2`** region. Configure that profile for your account and choose your deployment region.
