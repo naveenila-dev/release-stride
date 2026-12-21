@@ -1,0 +1,248 @@
+# Deploy ReleaseStride to your personal AWS account
+
+These steps deploy this repository's app using an AWS CLI profile named **`git-pipeline`**. The examples use **`ap-southeast-2`**; set `AWS_REGION` to your chosen supported region before bootstrap/deploy. No AWS resources are created just by running the local demo or building the project.
+
+ReleaseStride retains the legacy CloudFormation stack ID `GitPipeline`, Secrets Manager name `git-pipeline/config`, and example CLI profile `git-pipeline` for deployment compatibility. These are infrastructure identifiers, not product branding. Keep them when updating an existing installation so the rename does not create a separate stack or disconnect its configuration. The new public repository is expected at `naveenila-dev/release-stride`; its links will work after that repository is created.
+
+## 1. Check prerequisites and account
+
+Use Node.js 26+, npm, Git, and AWS CLI v2. Docker is not required.
+
+```bash
+cd /path/to/release-stride
+export AWS_PROFILE=git-pipeline
+export AWS_REGION=ap-southeast-2
+aws sts get-caller-identity --profile git-pipeline
+aws configure get region --profile git-pipeline
+node --version
+git --version
+```
+
+Confirm the returned account is your personal account. Use a deployment identity allowed to create CloudFormation stacks, IAM roles/policies, Lambda, API Gateway, CloudFront, S3, DynamoDB, CodeBuild, CloudWatch Logs, and Secrets Manager resources, and pass the generated service roles. Runtime roles are created by CDK with resource-scoped permissions. You do not need to change your existing AWS access keys or put them in application files.
+
+Create an AWS Budget alert appropriate for your account before leaving the app running. This is a low-idle-cost architecture, not a guarantee of zero cost or Free Tier eligibility. Budget alerts notify you; they do not impose a hard spending cap.
+
+## 2. Install, test, and build
+
+```bash
+npm ci
+npm run typecheck
+npm test
+npm run build
+```
+
+`dist/web` contains the frontend; `dist/api` contains Lambda code; `dist/worker` contains the Git worker and CodeBuild buildspec. Always rebuild before deployment so CDK uploads current artifacts.
+
+The API Lambda uses Node.js 26. Build and validate runtime upgrades with Node.js 26 before deploying. Redeploy existing stacks to apply the runtime change; editing this repository alone does not update AWS. The CodeBuild Git worker uses Node.js 22 independently of Lambda's runtime support schedule.
+
+## 3. Create the app configuration secret
+
+Use your own admin email and Google Workspace domain:
+
+```bash
+npm run configure -- --admin-email you@your-company.com --google-domain your-company.com
+```
+
+For a personal Gmail account, omit `--google-domain` and put approved people in `allowedEmails`; the initial admin email is admitted automatically. Do not use `gmail.com` as an enterprise domain.
+
+This command creates **`git-pipeline/config`** in Secrets Manager, including a generated session secret. It leaves provider fields blank until the app's URL is known. If the secret already exists, it is preserved. Edit existing configuration in Secrets Manager instead of rerunning this command to change it.
+
+The secret's fields are:
+
+| Field | Value |
+| --- | --- |
+| `appUrl` | Filled by the post-deployment script with the CloudFront URL |
+| `authSecret` | Generated; keep it private and stable; rotating it ends existing sessions |
+| `adminEmails` | Bootstrap administrator email list; installation requires only one person |
+| `allowedEmails` | Array of approved developer emails; required for GitHub developers |
+| `allowedGoogleDomain` | Optional Google Workspace hosted domain |
+| `googleClientId`, `googleClientSecret` | Google OAuth web client credentials |
+| `githubClientId`, `githubClientSecret` | Separate GitHub OAuth App credentials for sign-in |
+| `githubAppId`, `githubPrivateKey` | GitHub App credentials for repository operations |
+| `githubWebhookSecret` | Random shared secret for GitHub push webhook signatures |
+
+The app rechecks admission from this secret on API requests, with a configuration cache of up to 60 seconds. Admin roles also include grants stored in DynamoDB; use admin-only Setup to grant privileges to an existing signed-in user. Keep the bootstrap administrator configured. A pipeline's member list is a second access check; being in a Google domain alone does not grant access to every pipeline.
+
+## 4. Bootstrap and deploy
+
+```bash
+npx cdk bootstrap --profile git-pipeline
+npm run deploy
+```
+
+CDK will show the IAM changes it needs before deployment. The deployment script uses `--profile git-pipeline`; keep the exported `AWS_PROFILE` and `AWS_REGION` for the subsequent SDK command that updates `appUrl`.
+
+Bootstrap is normally once per account/region. It creates CDK's asset bucket and deployment roles. The deploy creates the application's services and writes resource outputs to `dist/outputs.json`. CloudFront provisioning can take several minutes. [AWS CDK bootstrap guide](https://docs.aws.amazon.com/cdk/v2/guide/bootstrapping-env.html).
+
+After deployment, the script prints:
+
+```text
+App: https://EXAMPLE.cloudfront.net
+Google callback: https://EXAMPLE.cloudfront.net/api/auth/callback/google
+GitHub callback: https://EXAMPLE.cloudfront.net/api/auth/callback/github
+```
+
+If CloudFormation succeeds but the post-deploy update fails, fix the CLI credentials and run:
+
+```bash
+node scripts/set-app-url.mjs
+```
+
+The sign-in page will not have usable providers until the next steps are complete.
+
+## 5. Configure Google / Google Workspace sign-in
+
+1. In Google Cloud Console, select/create a project and configure the Google Auth Platform consent settings.
+2. For your enterprise Workspace, select the internal audience if available and appropriate for your organization's policy. For an external app in testing, add your permitted test users.
+3. Create an OAuth client of type **Web application**.
+4. Add the exact deployed Google callback from step 4 as an authorized redirect URI. If the UI asks for an authorized JavaScript origin, use the app origin without a path.
+5. In AWS Secrets Manager, open `git-pipeline/config`, retrieve/edit its value, and set `googleClientId` and `googleClientSecret`. Preserve the other keys, especially `authSecret` and `appUrl`.
+6. Ensure `adminEmails` includes the verified email you will use. Set `allowedGoogleDomain` to your Workspace domain, or use `allowedEmails` for individual admissions.
+
+The app asks for `openid email profile`, requires a verified email, and validates the hosted-domain claim for domain-wide admission. A Google Workspace administrator may need to approve the OAuth application. [Auth.js Google setup](https://authjs.dev/reference/core/providers/google).
+
+For real local OAuth development, register `http://localhost:5173/api/auth/callback/google` as an additional redirect URI. The local server uses `.env`'s `APP_URL`; do not replace the deployed `appUrl` with localhost.
+
+## 6. Configure optional GitHub sign-in
+
+1. In GitHub **Settings → Developer settings → OAuth Apps**, create an OAuth App for user sign-in.
+2. Set its Homepage URL to the deployed app origin and Authorization callback URL to the GitHub callback from step 4.
+3. Store its client ID and client secret as `githubClientId` and `githubClientSecret` in `git-pipeline/config`.
+4. Add developers' verified GitHub email addresses to `allowedEmails`. Admin addresses in `adminEmails` are admitted automatically. GitHub-only users do not gain access through `allowedGoogleDomain`.
+
+This OAuth App requests `read:user user:email`; it does not request repository write access. Use a separate OAuth App for localhost if you need local GitHub authentication with a different callback. Google sign-in alone is sufficient if your team uses Workspace.
+
+## 7. Configure the GitHub App for repositories
+
+Repository access is independent of which provider a user signs in with.
+
+1. In GitHub **Settings → Developer settings → GitHub Apps**, create an app. Use the deployed origin as its Homepage URL. You do not need user OAuth or a setup redirect for this repository integration.
+2. Enable **Active** webhooks. Set the Webhook URL to `https://YOUR_APP_ORIGIN/api/webhooks/github` (use your deployed hostname), keep SSL verification enabled, and set a strong random webhook secret. Store that exact value as `githubWebhookSecret` in the existing `git-pipeline/config` Secrets Manager JSON, preserving the other fields. New configuration secrets include a generated value; existing installations must add one. Do not use the OAuth client secret or App private key here. Configuration changes can take up to 60 seconds to refresh.
+3. Set repository permissions: **Contents: Read and write**, **Pull requests: Read and write**, and **Administration: Read and write** (for repository collaborator invitations). Approve the updated permissions on each existing app installation before adding pipeline members. Under **Subscribe to events**, select **Push**, **Pull request**, and **Branch or tag deletion**. **Metadata: Read-only** is automatically included. Do not request organization administration or permission to bypass branch rules.
+4. If you intentionally need to promote changes to `.github/workflows`, additionally grant **Workflows: Read and write**. Without it, GitHub can reject those pushes; ordinary application changes need only the preceding permissions.
+5. Save the app and note its numeric **App ID**. Set `githubAppId` in Secrets Manager. This is not the client ID or installation ID.
+6. Generate/download the app's PEM private key to a private location outside this repository, then run:
+
+   ```bash
+   node scripts/set-github-key.mjs /absolute/path/to/downloaded-private-key.pem
+   ```
+
+   The helper stores the key as a JSON string in Secrets Manager without printing it. Keep the downloaded key private; do not commit it.
+
+7. Choose **Install App**, select your GitHub account/organization, and grant access only to the repositories you want the pipeline to manage.
+8. Note the numeric **installation ID** in the installation settings URL. You enter this ID when creating a pipeline in the app.
+
+After deployment, check the GitHub App's **Advanced → Recent deliveries**: a ping should return HTTP 200. Create a work item, fetch/check out its branch in your editor, commit a change and push. Confirm the push delivery returns 200 and a PR opens into the first stage. Initial branch creation without new commits does not open a PR. The board refreshes automatically; the PR number will appear in Sync PR.
+
+The receiver verifies the raw-body HMAC-SHA256 signature before processing push, pull request, and deletion events and matches repository and installation ID. [GitHub webhook signature validation](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries). Repeated deliveries reuse existing PRs, including closed PRs, and do not reopen them. Inactive pipelines and discarded work are ignored.
+
+Processing is synchronous in the API Lambda. If GitHub reports a timeout or another delivery failure, inspect Lambda logs and **Redeliver** the push from Recent deliveries; GitHub does not automatically retry failed deliveries. A later push also retries. The receiver re-discovers a PR created before an interrupted database save. There is no background retry queue in this version. If failures become frequent or repositories grow, move webhook processing to a durable queue. Payloads above 5 MB are rejected.
+
+The worker requests short-lived installation tokens via Octokit. Its Git remote URL does not contain a token; an askpass helper supplies the token only during Git operations. [GitHub App permissions](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/choosing-permissions-for-a-github-app), [installation repository selection](https://docs.github.com/en/apps/using-github-apps/installing-a-github-app-from-a-third-party).
+
+## 8. Prepare a repository and create a pipeline
+
+Use a test repository for the first run. For the default stages, ensure the final branch `main` already exists and contains an initial commit. Pipeline creation preserves existing stage branches and creates missing branches in reverse order: `staging` from `main`, `uat` from `staging`, then `integration` from `uat`. Each missing branch uses the current head of its immediately next configured stage. For a different stage order, the same rule applies; the final configured branch must exist. Empty repositories must first be initialized in GitHub.
+
+In repository settings:
+
+- Enable **Allow squash merging**.
+- Disable **Allow merge commits** and **Allow rebase merging**. Pipeline creation checks this configuration.
+- Protect every stage branch. Require a PR, appropriate reviewers, and passing checks; block force pushes and deletion. Configure required checks for every stage, not just `main`. The app leaves these policies to GitHub.
+- Keep the GitHub App off bypass lists. It pushes feature/promotion branches and opens PRs; humans merge through normal protections.
+- Ensure your GitHub plan supports the rules/checks you need, particularly for private repositories. Configure your repository's CI validation before relying on “ready” cards as a release gate.
+
+If branch setup fails partway through (permissions, rules, or timeout), branches already created remain in GitHub. Correct the issue and retry pipeline creation; the app reuses existing branches without resetting them.
+
+Open the app and sign in with your admin email. Allow up to 60 seconds after secret changes. Choose **New pipeline**, enter the repository as `owner/repository`, its installation ID, member emails, and stage order. You can create multiple pipelines, including different installations/repositories.
+
+Developers must have their own GitHub access to clone/push branches and resolve conflicts. Google app sign-in alone does not grant GitHub repository access.
+
+## 9. Verify the complete workflow
+
+1. Sign in as a pipeline member. Create a work item, for example `WI-101`, type Feature, title “Add customer preferences”. Confirm its branch exists in GitHub.
+2. Make a small change on that branch, push it, and open a PR into the first-stage branch.
+3. Confirm the branch name follows `work/000001` (the app assigns the next number) and the card starts in In Progress. Let reviews/checks pass and squash merge. In the app, choose **Sync PR** and enter the PR number. Confirm the card is ready in Integration.
+4. In Manage Pipeline, assign an existing member as a release manager. As admin or that release manager, select the card and choose **Promote selected**. Confirm a CodeBuild execution starts and a promotion PR appears for the next-stage branch.
+5. Review/check/squash merge that PR in GitHub, then choose **Verify merged PR** in the app. Confirm the card advances and the event appears in Activity history.
+6. To test conflicts, use a disposable repository: make conflicting edits to the same line in the source work item and destination stage. Promote; confirm conflicting paths are displayed. Choose **Request resolution**.
+7. Sign in using the affected work item's original provider identity. Confirm the request shows the target stage, branch, remaining commits, and admin instructions. Apply the remaining commits on the promotion branch, resolve locally, push, and choose **Submit resolution**. Review and squash merge its PR, then verify it as admin.
+8. With no active promotion, deactivate the pipeline. Confirm users can read its board but cannot create, sync, resolve, or promote changes. Reactivate it when needed.
+
+## 10. Update the app
+
+```bash
+export AWS_PROFILE=git-pipeline
+export AWS_REGION=ap-southeast-2
+npm ci
+npm run typecheck
+npm test
+npm run build
+npm run deploy
+```
+
+Secrets are read at runtime and are not embedded in frontend assets or the CloudFormation template. Secret-only changes need no CDK deployment; cached values refresh within 60 seconds. Avoid changing provider registrations during an active sign-in flow.
+
+## Troubleshooting and worker recovery
+
+| Symptom | Check |
+| --- | --- |
+| No sign-in providers | Client IDs/secrets are populated; wait for the cache to expire |
+| Redirect URI mismatch | Exact scheme, domain and callback path in the provider registration; verify `appUrl` |
+| Access denied after sign-in | Verified email, `adminEmails` / `allowedEmails`, and Google hosted domain |
+| Pipeline missing for developer | Exact email is also in that pipeline's member list |
+| Repository validation fails | Correct installation ID, selected repository, existing final branch, squash-only settings |
+| Branch creation fails | GitHub App Contents write permission, archive status, branch creation rules |
+| Promotion queued | Project runs one worker at a time; inspect the CodeBuild queue |
+| Worker failed/timed out | Inspect CodeBuild status and repository; reconcile before canceling |
+| Repeated/empty cherry-pick | Change may already be present in target; the worker fails closed |
+| Promotion says GitHub access denied for workflow files | Add Workflows permission only if those changes are intended |
+
+Resource names are in `dist/outputs.json`. Use CloudWatch Logs for API failures and the CodeBuild project's build history for worker status. The app deliberately omits Git stderr and credentials from its error messages.
+
+For queued/running jobs with a saved build ID, use **Reconcile worker** after CodeBuild reaches FAILED, FAULT, STOPPED, or TIMED_OUT. Reconciliation records failure and keeps the pipeline locked; use **Cancel** to close any surviving open PR and release the lock. The app checks for merged PRs before cancellation and refuses to silently cancel merged changes.
+
+If CodeBuild started but the start response was lost, or a PR was created before its number could be saved, find the execution in CodeBuild. Match its `PIPELINE_ID` and `PROMOTION_ID` environment overrides to the app's promotion. Inspect the remote promotion branch and PR, then use this recovery helper after the build is terminal:
+
+```bash
+export AWS_PROFILE=git-pipeline
+export AWS_REGION=ap-southeast-2
+export TABLE_NAME='table-name-from-dist-outputs'
+export CONFIG_SECRET_ARN='secret-arn-from-secrets-manager'
+node --import tsx scripts/recover.ts --pipeline PIPELINE_ID --promotion PROMOTION_ID --build 'PROJECT_NAME:BUILD_UUID'
+```
+
+The helper verifies the build belongs to this promotion and has stopped. It reattaches an existing open/merged PR, or records a terminal failure. It keeps the pipeline locked until the admin completes or cancels the job in the app. Do not directly delete the DynamoDB lock while a worker may be running.
+
+A feature-branch creation timeout can leave a work item in `creating` or `failed` even if the branch exists remotely. Inspect the automatically numbered branch before creating a replacement item; there is no branch-recovery UI in this first version.
+
+## Costs and cleanup
+
+There are no always-running app servers, database instances, load balancers, or NAT gateways in this stack. Check current [Lambda](https://aws.amazon.com/lambda/pricing/), [DynamoDB](https://aws.amazon.com/dynamodb/pricing/), [CodeBuild](https://aws.amazon.com/codebuild/pricing/), [CloudFront](https://aws.amazon.com/cloudfront/pricing/), and [Secrets Manager](https://aws.amazon.com/secrets-manager/pricing/) prices for your region and account. Secrets storage, DynamoDB point-in-time recovery/storage, S3 storage, logs, traffic, requests, and build minutes may incur charges. No fixed monthly estimate is promised.
+
+To remove the application infrastructure, inspect the stack/resources and then run:
+
+```bash
+npx cdk destroy --profile git-pipeline
+```
+
+**The DynamoDB table and frontend S3 bucket are retained deliberately.** The imported configuration secret and CDK bootstrap resources are also not deleted by this command. Retained resources can continue to cost money; inventory them and remove them separately only when you no longer need their contents. Git branches, PR history, GitHub App installations, OAuth clients, and downloaded PEM keys are outside the CDK stack and need separate cleanup if you retire the app.
+
+## Organization setup and pipeline access
+
+One administrator is sufficient at installation. Sign in and open **Setup** to set the organization name and an optional HTTPS logo URL. Leave the URL blank to use the ReleaseStride symbol. Setup also lists existing signed-in users and lets an administrator grant admin privileges. These grants do not change OAuth admission rules.
+
+All administrators can release any pipeline by default. Open **Manage Pipeline** to select existing users, paste multiple member emails before their first login, and designate pipeline members as release managers. Click **Add emails** then save to grant app sign-in access. Google or GitHub must verify the exact saved email. Members appear immediately as awaiting first sign-in, and approved emails in configuration also appear in the picker. No invitation email is sent: share the app URL. A GitHub username is optional for app sign-in but required to configure repository write access. Release managers can manage membership, delegate release management, promote work, verify releases, and change pipeline activation. They cannot access Setup or grant organization admin privileges. Changes use optimistic version checks; refresh the page before retrying a stale edit.
+
+Existing pipelines need no stage migration. In Progress is a virtual column before the first configured Git stage; existing branch names remain valid. New work items use app-wide automatic branch numbers such as `work/000001`; reference keys may repeat. DynamoDB allocates each number atomically, and failed attempts may leave gaps. Numbers persist across deployments and are never recycled. A pre-existing external branch name collision fails safely. Development discard closes open PRs into the first stage and retains the Git branch. Merged work cannot be discarded through this action.
+
+For failed branch creation, discard retains any existing remote PRs because the branch may belong to another change. The app checks all matching PR pages for merged work before discarding.
+
+
+## GitHub reconciliation and drift alerts
+
+For existing GitHub Apps, enable **Push**, **Pull request**, and **Branch or tag deletion** event subscriptions on the same signed webhook endpoint (`/api/webhooks/github`). Keep Contents and Pull requests access configured as above. Deploy the updated app, then choose **Reconcile GitHub** once for each existing pipeline to establish stage head baselines and recover missed external merges.
+
+Verify in a disposable repository: squash merge a development PR directly in GitHub and confirm the card becomes ready; merge a promotion PR and confirm its cards advance. Close an unmerged PR or delete an unmerged work branch and confirm an alert appears; reopen/restore it and reconcile to clear the alert. Push an unrelated commit to a stage branch and confirm the movement alert persists across refreshes until a release manager reviews and acknowledges it. Required GitHub branch protections still apply. Reconciliation never resets branches or reopens PRs.
+
+If a delivery fails because GitHub is unavailable or app state changes concurrently, use GitHub redelivery or **Reconcile GitHub** after the operation finishes. Inactive pipelines are not reconciled by webhooks, but release managers can manually check them. No scheduled polling or external notification channel is configured.

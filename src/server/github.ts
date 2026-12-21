@@ -1,0 +1,169 @@
+import { Octokit } from '@octokit/rest';
+import { createAppAuth } from '@octokit/auth-app';
+import { config } from './config.js';
+import { AppError, validatePullRequestBranches, verifiedPullRequest } from './domain.js';
+import type { CollaboratorPage, MemberCandidate, Pipeline, RepositoryCollaborator, WorkItem } from '../shared/types.js';
+export function repoArgs(pipeline: Pipeline) { const [owner, repo] = pipeline.repository.split('/'); return { owner, repo }; }
+export async function installation(pipeline: Pipeline) {
+  const c = await config();
+  if (!c.githubAppId || !c.githubPrivateKey) throw new AppError(503, 'Configure the GitHub App in AWS Secrets Manager first.');
+  return new Octokit({ authStrategy: createAppAuth, auth: { appId: c.githubAppId, privateKey: c.githubPrivateKey, installationId: pipeline.installationId }, request: { timeout: 15_000 } });
+}
+const githubStatus = (error: unknown) => typeof error === 'object' && error !== null && 'status' in error ? error.status : undefined;
+const memberHeaders = { accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2026-03-10' };
+const collaboratorProfiles = new Map<string, { profile: MemberCandidate; expires: number }>();
+export async function listRepositoryCollaborators(pipeline: Pipeline, page: number): Promise<CollaboratorPage> {
+  const gh = await installation(pipeline);
+  let result;
+  try {
+    result = await gh.repos.listCollaborators({ ...repoArgs(pipeline), affiliation: 'all', per_page: 20, page, headers: memberHeaders, request: { timeout: 5000 } });
+  } catch {
+    throw new AppError(502, 'Could not load GitHub collaborators. Check the GitHub App installation and repository Metadata read permission, then retry.');
+  }
+  const people = result.data.filter(user => user.type === 'User');
+  const collaborators: RepositoryCollaborator[] = [];
+  // Bound profile lookups so each page fits within the API's Lambda timeout.
+  for (let offset = 0; offset < people.length; offset += 5) {
+    collaborators.push(...await Promise.all(people.slice(offset, offset + 5).map(async user => {
+      const base = { id: user.id, repositoryRole: user.role_name ?? 'read', githubLogin: user.login, name: user.login, email: '' };
+      const key = `${pipeline.installationId}:${user.id}:${user.login.toLowerCase()}`;
+      const cached = collaboratorProfiles.get(key);
+      if (cached && cached.expires > Date.now()) return { ...base, ...cached.profile };
+      try {
+        const { data } = await gh.users.getByUsername({ username: user.login, headers: memberHeaders, request: { timeout: 3000 } });
+        const profile = { githubLogin: data.login, name: data.name || data.login, email: data.email?.trim().toLowerCase() ?? '' };
+        if (collaboratorProfiles.size >= 1000) collaboratorProfiles.delete(collaboratorProfiles.keys().next().value!);
+        collaboratorProfiles.set(key, { profile, expires: Date.now() + 5 * 60_000 });
+        return { ...base, ...profile };
+      } catch {
+        // A missing/rate-limited public profile must not hide repository access.
+        return { ...base, profileUnavailable: true };
+      }
+    })));
+  }
+  return { collaborators, nextPage: result.data.length === 20 ? page + 1 : null };
+}
+export async function lookupGithubMember(pipeline: Pipeline, username: string): Promise<MemberCandidate> {
+  const gh = await installation(pipeline);
+  try {
+    const { data } = await gh.users.getByUsername({ username, headers: memberHeaders });
+    if (data.type !== 'User') throw new AppError(400, 'Enter a personal GitHub username, rather than an organization or bot.');
+    return { email: data.email ?? '', githubLogin: data.login, name: data.name || data.login };
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    if (githubStatus(error) === 404) throw new AppError(404, 'GitHub user not found. Check the username and try again.');
+    throw new AppError(502, 'GitHub lookup is unavailable. Try again, or add the member by email.');
+  }
+}
+export async function prepareRepository(pipeline: Pipeline): Promise<string[]> {
+  const gh = await installation(pipeline), repo = repoArgs(pipeline);
+  const { data } = await gh.repos.get(repo);
+  if (data.archived || !data.allow_squash_merge || data.allow_merge_commit || data.allow_rebase_merge) throw new AppError(400, 'Repository must be active and allow only squash merging. Disable merge commits and rebase merging in GitHub repository settings.');
+  // Check every branch before writing, so read-access failures cannot create a partial set.
+  const heads = await Promise.all(pipeline.stages.map(async stage => {
+    try { return (await gh.repos.getBranch({ ...repo, branch: stage.branch })).data.commit.sha; }
+    catch (error) { if (githubStatus(error) === 404) return undefined; throw error; }
+  }));
+  const final = pipeline.stages.at(-1)!;
+  if (!heads.at(-1)) throw new AppError(400, `Final stage "${final.name}" needs an existing base branch "${final.branch}" in ${pipeline.repository}. Create it in GitHub or select an existing branch; there is no next stage to copy from.`);
+  const created: string[] = [];
+  // For integration → uat → staging → main, prepare staging, then uat, then integration.
+  for (let index = pipeline.stages.length - 2; index >= 0; index--) {
+    if (heads[index]) continue;
+    const stage = pipeline.stages[index], next = pipeline.stages[index + 1];
+    try {
+      const result = await gh.git.createRef({ ...repo, ref: `refs/heads/${stage.branch}`, sha: heads[index + 1]! });
+      heads[index] = result.data.object.sha;
+      created.push(stage.branch);
+    } catch (error) {
+      // Another setup request may have created this ref after the preflight lookup.
+      if (githubStatus(error) === 422) {
+        try { heads[index] = (await gh.repos.getBranch({ ...repo, branch: stage.branch })).data.commit.sha; continue; }
+        catch { /* Report the creation failure if the branch still cannot be read. */ }
+      }
+      throw new AppError(githubStatus(error) === 403 ? 403 : 502, `Could not create stage branch "${stage.branch}" from "${next.branch}". Check GitHub App Contents write permission and repository branch-creation rules. Any branches already created are retained; retry pipeline creation to continue.`);
+    }
+  }
+  return created;
+}
+export async function createBranch(pipeline: Pipeline, branch: string) {
+  const gh = await installation(pipeline), repo = repoArgs(pipeline);
+  const { data } = await gh.repos.getBranch({ ...repo, branch: pipeline.stages[0].branch });
+  await gh.git.createRef({ ...repo, ref: `refs/heads/${branch}`, sha: data.commit.sha });
+  return `https://github.com/${pipeline.repository}/tree/${branch}`;
+}
+export async function mergedCommit(pipeline: Pipeline, prNumber: number, base: string, head: string) {
+  const gh = await installation(pipeline), repo = repoArgs(pipeline);
+  const { data: pr } = await gh.pulls.get({ ...repo, pull_number: prNumber });
+  const sha = verifiedPullRequest(pr, pipeline.repository, base, head);
+  const { data: commit } = await gh.repos.getCommit({ ...repo, ref: sha });
+  if (commit.parents.length !== 1) throw new AppError(409, 'This PR was not squash merged. Exactly one parent is required.');
+  const { data: comparison } = await gh.repos.compareCommitsWithBasehead({ ...repo, basehead: `${sha}...${base}` });
+  if (!['ahead', 'identical'].includes(comparison.status)) throw new AppError(409, 'The merged commit is no longer on the stage branch.');
+  return sha;
+}
+
+export async function mergePullRequest(pipeline: Pipeline, prNumber: number, base: string, head: string) {
+  const gh = await installation(pipeline), repo = repoArgs(pipeline);
+  const { data: pr } = await gh.pulls.get({ ...repo, pull_number: prNumber });
+  // Validate before merging: a supplied PR number must never merge unrelated work.
+  validatePullRequestBranches(pr, pipeline.repository, base, head);
+  if (!pr.merged) {
+    if (pr.state !== 'open' || pr.draft) throw new AppError(409, 'The PR must be open and ready for review before promotion.');
+    try {
+      const result = await gh.pulls.merge({ ...repo, pull_number: prNumber, merge_method: 'squash', sha: pr.head.sha });
+      if (!result.data.merged) throw new AppError(409, `GitHub could not merge PR #${prNumber}. ${result.data.message}`);
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      if ([403, 405, 409, 422].includes(Number(githubStatus(error)))) throw new AppError(409, `GitHub blocked PR #${prNumber}. Complete required reviews and checks, resolve conflicts, and retry Promote.`);
+      throw error;
+    }
+  }
+  // Already merged PRs are safe to retry if saving app state previously failed.
+  return mergedCommit(pipeline, prNumber, base, head);
+}
+
+export async function closeDevelopmentPullRequests(pipeline: Pipeline, item: WorkItem) {
+  const gh = await installation(pipeline), repo = repoArgs(pipeline);
+  const prs = await gh.paginate(gh.pulls.list, { ...repo, state: 'all', head: `${repo.owner}:${item.branch}`, base: pipeline.stages[0].branch, per_page: 100 });
+  if (prs.some(pr => pr.merged_at)) throw new AppError(409, 'This work item is already merged. Sync its PR instead.');
+  // Failed creation can mean the branch already belonged to someone else.
+  for (const pr of prs.filter(pr => item.status === 'in_progress' && pr.state === 'open')) await gh.pulls.update({ ...repo, pull_number: pr.number, state: 'closed' });
+}
+
+// Reuse closed/merged PRs too: a later push must not undo a human decision to close one.
+export async function ensureDevelopmentPullRequest(pipeline: Pipeline, item: WorkItem) {
+  const gh = await installation(pipeline), repo = repoArgs(pipeline);
+  const query = { ...repo, state: 'all' as const, head: `${repo.owner}:${item.branch}`, base: pipeline.stages[0].branch, per_page: 100 };
+  const existing = (await gh.paginate(gh.pulls.list, query))[0];
+  if (existing) return existing.number;
+  const { data: comparison } = await gh.repos.compareCommitsWithBasehead({ ...repo, basehead: `${pipeline.stages[0].branch}...${item.branch}` });
+  if (comparison.ahead_by === 0) return undefined; // Initial branch creation has no development commits.
+  try {
+    return (await gh.pulls.create({ ...repo, head: item.branch, base: pipeline.stages[0].branch,
+      title: `${item.key}: ${item.title}`, body: `Work item: ${item.key}\nOwner: ${item.ownerEmail}\n\nReview this PR, then choose Promote in ReleaseStride to squash merge into ${pipeline.stages[0].branch} and prepare the next stage PR.` })).data.number;
+  } catch (error) {
+    // Concurrent deliveries may race between the lookup and creation.
+    if (githubStatus(error) === 422) {
+      const concurrent = (await gh.paginate(gh.pulls.list, query))[0];
+      if (concurrent) return concurrent.number;
+    }
+    throw error;
+  }
+}
+
+// Preserve existing write/admin access instead of changing a collaborator's role.
+export async function ensureRepositoryCollaborator(pipeline: Pipeline, username: string): Promise<'active' | 'invited'> {
+  const gh = await installation(pipeline), repo = repoArgs(pipeline);
+  try {
+    try {
+      const { data } = await gh.repos.getCollaboratorPermissionLevel({ ...repo, username });
+      if (['admin', 'write', 'maintain'].includes(data.permission)) return 'active';
+    } catch (error) { if (githubStatus(error) !== 404) throw error; }
+    const result = await gh.repos.addCollaborator({ ...repo, username, permission: 'push' });
+    return result.status === 201 ? 'invited' : 'active';
+  } catch (error) {
+    const status = githubStatus(error);
+    throw new AppError(status === 403 ? 403 : 502, `Could not grant @${username} write access to ${pipeline.repository}. Check the GitHub username, GitHub App Administration write permission and installation approval, and organization collaborator policies. Membership was not saved. Any invitations already sent are retained; retry saving to continue.`);
+  }
+}

@@ -1,0 +1,11 @@
+import { readFile } from 'node:fs/promises';
+import { SecretsManagerClient, GetSecretValueCommand, PutSecretValueCommand } from '@aws-sdk/client-secrets-manager';
+const file = process.argv[2];
+if (!file) throw new Error('Use: node scripts/set-github-key.mjs /path/to/downloaded-private-key.pem');
+const key = await readFile(file, 'utf8');
+if (!key.includes('PRIVATE KEY-----')) throw new Error('Expected a PEM private key.');
+const client = new SecretsManagerClient({});
+const secret = await client.send(new GetSecretValueCommand({ SecretId: 'git-pipeline/config' }));
+const config = JSON.parse(secret.SecretString); config.githubPrivateKey = key;
+await client.send(new PutSecretValueCommand({ SecretId: 'git-pipeline/config', SecretString: JSON.stringify(config) }));
+console.log('Stored the GitHub App private key in Secrets Manager. Its contents were not printed.');

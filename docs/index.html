@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ReleaseStride — Self-hosted GitHub Release Management</title>
+  <meta name="description" content="Track work items, promote selected changes through GitHub branches, and resolve merge conflicts. ReleaseStride is open-source release management hosted in your AWS account.">
+  <meta name="theme-color" content="#172c50">
+  <link rel="icon" type="image/svg+xml" href="./public/branding/favicon.svg">
+  <link rel="canonical" href="https://naveenila-dev.github.io/release-stride/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="ReleaseStride — Self-hosted GitHub Release Management">
+  <meta property="og:description" content="Track work. Promote changes. Resolve conflicts. Open-source release management hosted in your AWS account.">
+  <meta property="og:url" content="https://naveenila-dev.github.io/release-stride/">
+  <meta property="og:image" content="https://naveenila-dev.github.io/release-stride/assets/social-preview.png">
+  <meta property="og:image:width" content="1774">
+  <meta property="og:image:height" content="887">
+  <meta property="og:image:alt" content="ReleaseStride: Self-hosted GitHub release management. Move changes forward with confidence.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="ReleaseStride — Self-hosted GitHub Release Management">
+  <meta name="twitter:description" content="Track work. Promote changes. Resolve conflicts. Open-source release management hosted in your AWS account.">
+  <meta name="twitter:image" content="https://naveenila-dev.github.io/release-stride/assets/social-preview.png">
+  <style>
+    :root { color-scheme: light; --ink: #172c50; --muted: #50617b; --blue: #2459d3; --line: #dce4ef; }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: var(--ink); background: #f7f9fc; line-height: 1.65; }
+    a { color: var(--blue); text-underline-offset: 4px; }
+    a:hover { text-decoration-thickness: 2px; }
+    a:focus-visible { outline: 3px solid #35a5ef; outline-offset: 5px; border-radius: 3px; }
+    .wrap { width: min(1120px, calc(100% - 48px)); margin-inline: auto; }
+    .skip { position: absolute; top: -80px; padding: 12px 20px; background: white; z-index: 2; }
+    .skip:focus { top: 8px; }
+    header { background: white; border-bottom: 1px solid var(--line); }
+    nav { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 82px; }
+    .brand { display: inline-flex; flex-shrink: 0; }
+    .nav-links { display: flex; gap: 26px; flex-wrap: wrap; }
+    .nav-links a { font-size: 14px; font-weight: 600; text-decoration: none; color: var(--muted); }
+    .hero { padding: 88px 0 64px; background: radial-gradient(ellipse at 90% 10%, #e5f0ff, transparent 65%), #fff; }
+    .eyebrow { font-size: 12px; font-weight: 750; text-transform: uppercase; letter-spacing: .16em; color: var(--blue); }
+    h1 { max-width: 870px; font-size: clamp(40px, 5.5vw, 66px); line-height: 1.12; letter-spacing: -.045em; margin: 18px 0 24px; }
+    .lead { font-size: 19px; max-width: 700px; color: var(--muted); }
+    .actions { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 30px; }
+    .button { display: inline-block; padding: 12px 22px; border: 1px solid var(--line); border-radius: 8px; background: white; font-size: 14px; font-weight: 650; text-decoration: none; color: var(--ink); }
+    .button.primary { background: var(--blue); border-color: var(--blue); color: white; }
+    .button:hover { box-shadow: 0 3px 12px #172c5018; }
+    .hero-note { margin-top: 22px; color: var(--muted); font-size: 13px; }
+    .pipeline { margin-top: 52px; padding: 28px; border: 1px solid var(--line); border-radius: 14px; background: #f7f9fc; }
+    .pipeline-heading { margin: 0 0 18px; font-size: 12px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+    .stages { display: flex; list-style: none; padding: 0; margin: 0; gap: 12px; }
+    .stages li { position: relative; flex: 1; padding: 16px; border: 1px solid var(--line); border-radius: 8px; background: white; font-weight: 650; }
+    .stages li::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #2d6fe0; margin-right: 10px; }
+    .stages li:last-child::before { background: #008674; }
+    .pipeline-caption { font-size: 13px; color: var(--muted); margin: 16px 0 0; }
+    section.content { padding: 72px 0; }
+    h2 { font-size: clamp(28px, 3vw, 36px); line-height: 1.2; letter-spacing: -.025em; margin: 10px 0 18px; }
+    .section-intro { max-width: 680px; color: var(--muted); margin-bottom: 32px; }
+    .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+    .feature { padding: 26px; border: 1px solid var(--line); border-radius: 12px; background: white; }
+    .feature h3 { font-size: 18px; margin: 0 0 12px; letter-spacing: -.02em; }
+    .feature p { margin: 0; color: var(--muted); font-size: 15px; }
+    .workflow { background: white; border-block: 1px solid var(--line); }
+    .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 32px; padding: 0; list-style: none; counter-reset: step; margin: 32px 0 0; }
+    .steps li { counter-increment: step; }
+    .steps li::before { content: "0" counter(step); display: block; color: var(--blue); font-size: 13px; font-weight: 750; margin-bottom: 12px; }
+    .steps h3 { font-size: 17px; margin: 0 0 10px; }
+    .steps p { font-size: 15px; color: var(--muted); margin: 0; }
+    .getting-started { display: grid; grid-template-columns: 1fr 1fr; gap: 60px; align-items: start; }
+    pre { overflow-x: auto; padding: 24px; border-radius: 12px; color: #e6edfa; background: #172c50; font-size: 14px; line-height: 1.9; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .small { color: var(--muted); font-size: 14px; }
+    .resources { list-style: none; padding: 0; margin: 24px 0 0; }
+    .resources li { border-bottom: 1px solid var(--line); padding: 14px 0; }
+    .resources a { font-weight: 650; }
+    .resources span { display: block; color: var(--muted); font-size: 14px; margin-top: 4px; }
+    footer { border-top: 1px solid var(--line); padding: 28px 0; font-size: 13px; color: var(--muted); }
+    .footer-inner { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+    @media (max-width: 800px) {
+      .features { grid-template-columns: repeat(2, 1fr); }
+      .steps { grid-template-columns: repeat(2, 1fr); }
+      .getting-started { grid-template-columns: 1fr; gap: 28px; }
+      .stages { flex-wrap: wrap; }
+      .stages li { flex: 1 1 40%; }
+    }
+    @media (max-width: 540px) {
+      nav { align-items: flex-start; flex-direction: column; padding-block: 18px; gap: 14px; }
+      .nav-links { gap: 20px; }
+    }
+    @media (max-width: 480px) {
+      .wrap { width: calc(100% - 32px); }
+      .hero { padding-top: 48px; }
+      .features, .steps { grid-template-columns: 1fr; }
+      section.content { padding-block: 48px; }
+      .pipeline { padding: 18px; }
+      .stages li { padding: 12px; font-size: 14px; }
+    }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <nav class="wrap" aria-label="Main navigation">
+      <a class="brand" href="./">
+        <img src="./public/branding/release-stride-logo.svg" width="180" height="30" alt="ReleaseStride">
+      </a>
+      <div class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#get-started">Get started</a>
+        <a href="https://github.com/naveenila-dev/release-stride">GitHub ↗</a>
+      </div>
+    </nav>
+  </header>
+  <main id="main">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="wrap">
+        <div class="eyebrow">Open source · Self-hosted on AWS</div>
+        <h1 id="hero-title">GitHub release management.<br>One stage at a time.</h1>
+        <p class="lead">Track work items, promote selected changes through your Git branches, and resolve conflicts with the people who know the code.</p>
+        <div class="actions">
+          <a class="button primary" href="#get-started">Get started locally</a>
+          <a class="button" href="https://github.com/naveenila-dev/release-stride">Explore the repository ↗</a>
+        </div>
+        <p class="hero-note">MIT licensed. Your AWS account. Your GitHub repositories.</p>
+        <div class="pipeline">
+          <p class="pipeline-heading">Your release path · Example branch stages</p>
+          <ol class="stages" aria-label="Example release sequence">
+            <li>Integration</li><li>UAT</li><li>Staging</li><li>Main</li>
+          </ol>
+          <p class="pipeline-caption">Promote selected work through ordered branches, with GitHub pull requests at each step.</p>
+        </div>
+      </div>
+    </section>
+    <section class="content wrap" id="features" aria-labelledby="features-title">
+      <div class="eyebrow">From work item to release</div>
+      <h2 id="features-title">Keep the change and its context together.</h2>
+      <p class="section-intro">ReleaseStride connects work items, pull requests, branch promotions, and release history in a shared pipeline board.</p>
+      <div class="features">
+        <article class="feature"><h3>Track the work</h3><p>Create features, bugs, and tasks with an owner, a reference key, and an automatically numbered development branch.</p></article>
+        <article class="feature"><h3>Choose what moves</h3><p>Promote individual work items or groups through 2–8 configured branch stages using Git cherry-picks and pull requests.</p></article>
+        <article class="feature"><h3>Resolve conflicts</h3><p>Assign promotion conflicts to the affected developer, then review the resolution in GitHub before advancing.</p></article>
+        <article class="feature"><h3>Delegate releases</h3><p>Give release managers responsibility for specific pipelines while administrators manage organization-wide setup.</p></article>
+        <article class="feature"><h3>Stay in sync</h3><p>Reconcile GitHub squash merges and surface closed pull requests, missing branches, and unexpected branch movement.</p></article>
+        <article class="feature"><h3>Host it yourself</h3><p>Deploy with AWS CDK using CloudFront, S3, Lambda, DynamoDB, and on-demand CodeBuild Git workers.</p></article>
+      </div>
+    </section>
+    <section class="content workflow" aria-labelledby="workflow-title">
+      <div class="wrap">
+        <div class="eyebrow">How it works</div>
+        <h2 id="workflow-title">A clear path through your branches.</h2>
+        <ol class="steps">
+          <li><h3>Connect</h3><p>Install a GitHub App, choose your repository, and configure ordered stage branches.</p></li>
+          <li><h3>Develop</h3><p>Create a work item and push to its generated branch. A push webhook opens the development pull request.</p></li>
+          <li><h3>Review</h3><p>Complete GitHub reviews and required checks, then promote the work into the first stage.</p></li>
+          <li><h3>Promote</h3><p>Select work for the next stage, review its promotion pull request, and resolve conflicts before advancing.</p></li>
+        </ol>
+        <p class="small" style="margin-top:32px">Stages represent Git branches. Configure your application’s deployment workflows in the connected repository. GitHub continues to enforce branch protection, reviews, and required checks.</p>
+      </div>
+    </section>
+    <section class="content wrap getting-started" id="get-started" aria-labelledby="start-title">
+      <div>
+        <div class="eyebrow">Try it locally</div>
+        <h2 id="start-title">See your first pipeline.</h2>
+        <p>Install Node.js 26+, npm, and Git. Then clone the repository and start the local demo.</p>
+        <pre><code>git clone https://github.com/naveenila-dev/release-stride.git
+cd release-stride
+npm ci
+npm run dev</code></pre>
+        <p>Open <a href="http://localhost:5173">localhost:5173</a> to explore the board as an administrator or developer.</p>
+        <p class="small">The local demo simulates GitHub and AWS operations. Its in-memory state resets when the API restarts.</p>
+      </div>
+      <div>
+        <div class="eyebrow">Go further</div>
+        <h2>Make it your own.</h2>
+        <p>Ready to connect real repositories? Follow the deployment guide to configure AWS, OAuth, and your GitHub App.</p>
+        <ul class="resources">
+          <li><a href="https://github.com/naveenila-dev/release-stride/blob/main/docs/aws-deployment.md">AWS deployment guide ↗</a><span>Infrastructure, authentication, and GitHub App setup.</span></li>
+          <li><a href="https://github.com/naveenila-dev/release-stride/blob/main/docs/architecture.md">Architecture and workflow ↗</a><span>How the app, Git workers, and release lifecycle fit together.</span></li>
+          <li><a href="https://github.com/naveenila-dev/release-stride/blob/main/ROADMAP.md">Project roadmap ↗</a><span>Planned capabilities and current priorities.</span></li>
+          <li><a href="https://github.com/naveenila-dev/release-stride/issues">Report an issue ↗</a><span>Share a reproducible bug or suggest an improvement.</span></li>
+        </ul>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap footer-inner"><span>ReleaseStride · Self-hosted GitHub release management</span><span><a href="https://github.com/naveenila-dev/release-stride/blob/main/LICENSE">MIT license</a> · <a href="https://github.com/naveenila-dev/release-stride">Source code</a></span></div>
+  </footer>
+</body>
+</html>

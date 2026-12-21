@@ -1,0 +1,65 @@
+{
+  "name": "release-stride",
+  "version": "1.0.0",
+  "description": "Self-hosted GitHub release management on AWS with work item tracking, branch promotion, and conflict resolution",
+  "keywords": [
+    "release-management",
+    "github",
+    "git",
+    "self-hosted",
+    "aws",
+    "branch-management",
+    "cherry-pick",
+    "developer-tools"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "vite build && node scripts/build.mjs",
+    "synth": "cdk synth",
+    "configure": "node scripts/configure.mjs",
+    "deploy": "cdk deploy --profile git-pipeline --outputs-file dist/outputs.json && node scripts/set-app-url.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/naveenila-dev/release-stride.git"
+  },
+  "license": "MIT",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/naveenila-dev/release-stride/issues"
+  },
+  "homepage": "https://github.com/naveenila-dev/release-stride#readme",
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.165",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "aws-cdk": "^2.1151.0",
+    "aws-cdk-lib": "^2.279.0",
+    "constructs": "^10.8.1",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  },
+  "private": true,
+  "dependencies": {
+    "@auth/core": "^0.41.3",
+    "@aws-sdk/client-codebuild": "^3.1194.0",
+    "@aws-sdk/client-dynamodb": "^3.1194.0",
+    "@aws-sdk/client-secrets-manager": "^3.1194.0",
+    "@aws-sdk/lib-dynamodb": "^3.1194.0",
+    "@octokit/auth-app": "^8.3.1",
+    "@octokit/rest": "^22.0.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "engines": {
+    "node": ">=26.0.0"
+  }
+}

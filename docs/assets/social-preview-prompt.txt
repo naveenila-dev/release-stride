@@ -1,0 +1,12 @@
+Use case: ads-marketing
+Asset type: GitHub repository social preview card for naveenila-dev/release-stride.
+Primary request: Create a polished finished ReleaseStride repository card, 1280 x 640 pixels, 2:1 landscape ratio. The attached template is only a guide for safe margins, not artwork to reproduce.
+Scene/backdrop: deep navy (#172c50) with a very subtle blue gradient, clean modern developer tooling aesthetic.
+Composition: large left-aligned product title and two-line subtitle in the upper-left; a restrained abstract connected Git branch / stage pipeline motif in cyan and blue across the lower middle. All text and important artwork must stay at least 80 pixels from each edge. Plenty of negative space, crisp typography, flat graphic design.
+Text (verbatim):
+"ReleaseStride"
+"Self-hosted GitHub release management"
+"Move changes forward with confidence."
+"naveenila-dev/release-stride"
+Typography: title bold white, subtitle medium white, supporting line muted light blue, repository name small but readable along bottom left. Clear hierarchy, legible at thumbnail size.
+Constraints: no GitHub logo, no AWS logo, no template instructions, no border guides, no screenshots, no invented statistics or badges, no extra text. Finished full-bleed card.

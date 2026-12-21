@@ -1,0 +1,11 @@
+node_modules/
+dist/
+cdk.out/
+.env
+.env.*
+!.env.example
+secrets*.json
+*.pem
+.local/
+.DS_Store
+.sf/

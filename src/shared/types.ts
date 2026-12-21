@@ -1,0 +1,36 @@
+export type User = { id: string; email: string; name: string; role: 'admin' | 'developer' };
+export type MemberCandidate = { email: string; githubLogin: string; name: string };
+export type RepositoryCollaborator = MemberCandidate & { id: number; repositoryRole: string; profileUnavailable?: boolean };
+export type CollaboratorPage = { collaborators: RepositoryCollaborator[]; nextPage: number | null };
+export type Stage = { name: string; branch: string };
+export type Pipeline = {
+  id: string; name: string; repository: string; installationId: number; stages: Stage[];
+  members: string[]; memberGithubLogins?: Record<string, string>; releaseManagers?: string[]; active: boolean; version: number; createdAt: string;
+};
+export type WorkItem = {
+  id: string; pipelineId: string; key: string; title: string; type: 'feature' | 'bug' | 'task';
+  ownerId: string; ownerEmail: string; branch: string; branchUrl?: string;
+  status: 'creating' | 'in_progress' | 'ready' | 'conflict' | 'failed' | 'discarded';
+  stageIndex: number; sourcePr?: number; commitSha?: string; error?: string;
+  createdAt: string; version: number;
+};
+export type Promotion = {
+  id: string; pipelineId: string; itemIds: string[]; targetIndex: number;
+  status: 'queued' | 'running' | 'awaiting_merge' | 'conflict' | 'completed' | 'failed';
+  requestedBy: string; branch: string; createdAt: string; version: number;
+  baseSha?: string; headSha?: string; prNumber?: number; prUrl?: string; buildId?: string;
+  itemCommits?: Record<string, string>; error?: string; conflictFiles?: string[];
+  conflictItemId?: string; remainingShas?: string[]; resolutionRequested?: boolean;
+};
+export type ConflictRequest = {
+  id: string; pipelineId: string; promotionId: string; itemId: string; stageIndex: number;
+  assigneeId: string; assigneeEmail: string; message: string; branch: string;
+  status: 'open' | 'resolved'; createdAt: string; version: number;
+};
+export type Activity = { id: string; pipelineId: string; actor: string; message: string; createdAt: string; version: number };
+export type RegisteredUser = User & { version: number; pendingSignIn?: boolean };
+export type Organization = { name: string; logoUrl: string; version: number };
+export type GithubAlert = { key: string; kind: 'pr_closed' | 'pr_invalid' | 'branch_deleted' | 'branch_moved'; message: string; createdAt: string; acknowledgedAt?: string };
+export type GithubState = { heads: Record<string, string>; alerts: GithubAlert[]; checkedAt: string; version: number };
+export type RecordEntity = GithubState | RegisteredUser | Organization | Pipeline | WorkItem | Promotion | ConflictRequest | Activity;
+export type Board = { pipeline: Pipeline; items: WorkItem[]; promotions: Promotion[]; requests: ConflictRequest[]; activity: Activity[]; github?: GithubState };

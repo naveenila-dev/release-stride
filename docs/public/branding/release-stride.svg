@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" fill="#2459d3">
+  <title>ReleaseStride</title>
+  <path d="M6 25h7a4 4 0 0 0 4-4V11a4 4 0 0 1 4-4h5" fill="none" stroke="#2459d3" stroke-width="3.5"/>
+  <circle cx="6" cy="25" r="3.5"/>
+  <circle cx="26" cy="7" r="3.5"/>
+</svg>

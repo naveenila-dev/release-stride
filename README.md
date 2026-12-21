@@ -1,0 +1,169 @@
+# <img src="docs/public/branding/release-stride.svg" width="32" height="32" alt=""> ReleaseStride — Self-hosted GitHub Release Management
+
+ReleaseStride is an open-source, self-hosted release management app for GitHub repositories, hosted in your AWS account. Track work items on a pipeline board, promote selected changes through ordered Git branches, and assign merge conflicts to the developer responsible for the work.
+
+Built for teams that manage releases across branches such as `integration → uat → staging → main`, ReleaseStride connects work items, pull requests, and release history in one place. GitHub continues to enforce pull request reviews, branch protection, and required checks.
+
+[Quick start](#run-the-working-local-demo) · [AWS deployment guide](docs/aws-deployment.md) · [Architecture and workflow](docs/architecture.md) · [Roadmap](ROADMAP.md) · [MIT license](LICENSE)
+
+## Features
+
+- **GitHub release pipelines:** Configure multiple repositories with 2–8 ordered branch stages and automatically create missing stage branches.
+- **Work item tracking:** Create features, bug fixes, and tasks with an owner, reference key, and automatically numbered development branch.
+- **Selected change promotion:** Promote individual work items or groups using Git cherry-picks and GitHub pull requests.
+- **Conflict resolution:** Assign promotion conflicts to the affected developer and review the resulting resolution pull request.
+- **Pipeline permissions:** Give administrators, pipeline release managers, and developers access appropriate to their responsibilities.
+- **GitHub reconciliation:** Track external squash merges and surface closed pull requests, missing branches, and unexpected branch movement.
+- **Self-hosted on AWS:** Deploy the React and TypeScript app using AWS CDK, CloudFront, S3, Lambda, DynamoDB, and on-demand CodeBuild workers.
+
+## How it works
+
+1. Connect a GitHub repository through a GitHub App and configure its stage branches.
+2. Create a work item, check out its generated branch, and push your changes. A GitHub push webhook opens the development pull request.
+3. Complete the required GitHub reviews and checks, then promote the work into the first stage.
+4. Select work items to prepare a pull request into the next stage. Resolve any conflicts, review the pull request, and promote again to advance through the pipeline.
+
+Each stage represents a **Git branch**. Configure application deployment workflows in the connected repository to deploy merged changes to your environments.
+
+## Run the working local demo
+
+Requires Node.js 26+, npm, and Git.
+
+```bash
+npm ci
+npm run dev
+```
+
+Open **http://localhost:5173**. The demo starts as an administrator. Use **View as developer** to switch roles. Demo state is in memory and resets when the API restarts. GitHub and AWS operations are simulated only in this local mode; the AWS Lambda entry point cannot enable demo authentication.
+
+## What is implemented
+
+| Capability | First version |
+| --- | --- |
+| Sign-in | Google Workspace / Google and GitHub via Auth.js; verified email admission |
+| Roles | Administrator superuser, developer, and pipeline-scoped release manager; enforced by the API |
+| Setup | Admin-only organization name/logo branding and grants of admin privileges to existing users |
+| Manage Pipeline | Members view their pipelines; admins/release managers add one or many member emails before first login, configure GitHub repository collaborators, and assign release managers |
+| Profile | Profile icon menu with View Profile and Sign Out as the final option |
+| Multiple pipelines | Repository, GitHub App installation, member emails, 2–8 ordered stages; missing stage branches created from their next stage |
+| Activation | Admin or release manager can deactivate/reactivate; inactive pipelines remain readable |
+| Work items | Feature, bug fix, or task; reference key, title, owner, automatically numbered Git branch (for example `work/000001`) |
+| Development PRs | First push with new commits automatically opens a PR into the first stage; copy branch name from each card |
+| Readiness | Promote merges the work item PR into the first stage |
+| Promotion | On-demand Git worker cherry-picks selected commits, opens a review PR |
+| Conflicts | Detect Git conflicts; admin/release manager sends an in-app resolution request to the affected owner at the target stage |
+| Completion | Promote squash merges the current PR, advances selected cards, and opens the following stage PR |
+| History | Pipeline events, promotions, conflict requests |
+
+**In Progress is the development column before Integration.** It represents unmerged work item branches, not an extra shared Git branch. Branches start only from the first stage (Integration by default). After GitHub review, Promote squash merges the PR, moves the card into Integration, and prepares its PR into the next stage. Each later Promote moves the card one stage forward and prepares the following PR, stopping at the final configured branch. Release managers control promotions after development. Select multiple cards in a stage to show **Promote selected** and move them together. The card checkbox is on the left and its caret menu offers promotion, GitHub PR review, and development-stage discard. Discard closes open PRs into the first stage, retains the branch and history, and refuses merged work.
+
+**Release managers and administrators can create work on behalf of pipeline members.** Choose the work item owner in the creation form; members awaiting their first sign-in can also be selected. Developers create their own work by default. The selected member owns development actions and conflict requests, while activity records who created the branch. Copy the branch name from its card to share it through your company’s communication channels.
+
+**Pipeline setup creates missing stage branches automatically.** For `integration → uat → staging → main`, it creates `staging` from `main`, `uat` from `staging`, then `integration` from `uat`. Existing branches keep their current heads. The final branch (for example `main`) must exist as the base. If setup partially fails, existing and newly created branches are retained so you can retry.
+
+**A stage represents a Git branch.** This version records Git promotion, not successful application deployment to an environment. Add deployment and environment approval workflows in each connected repository. A merged PR does not by itself mean an environment was deployed successfully.
+
+New branches use an app-wide sequence: `work/000001`, `work/000002`, and so on. Reference keys remain independent and may repeat. DynamoDB allocates numbers atomically across pipelines, including pipelines sharing a repository. Failed attempts can leave gaps; numbers are never reused and expand beyond six digits when needed. Existing branch names are preserved.
+
+## Stack
+
+- **React + TypeScript + Vite** for the pipeline board.
+- **Node.js / TypeScript on AWS Lambda**, behind API Gateway HTTP API.
+- **DynamoDB on demand** for pipeline state, optimistic concurrency, and promotion locks.
+- **S3 + CloudFront** for a private-origin frontend and same-origin API.
+- **Auth.js** for Google and GitHub OAuth, with encrypted session cookies.
+- **GitHub App + Octokit** for repository access, separate from user sign-in.
+- **CodeBuild** for short-lived Git workers with Git installed; no always-running compute.
+- **AWS CDK** for repeatable infrastructure and Secrets Manager for credentials.
+
+This fits a small personal-account deployment without an always-on database, container service, load balancer, or NAT gateway. Storage, Secrets Manager, backups, logs, requests, and builds can still incur charges.
+
+## Deploy to your personal AWS account
+
+Use the complete [AWS deployment guide](docs/aws-deployment.md). The examples use an AWS CLI profile named **`git-pipeline`** and the **`ap-southeast-2`** region. Configure that profile for your account and choose your deployment region.
+
+The order is: validate your profile → build/test → create configuration secret → bootstrap CDK → deploy → configure OAuth and the GitHub App → create your first pipeline.
+
+```bash
+export AWS_PROFILE=git-pipeline
+export AWS_REGION=ap-southeast-2
+aws sts get-caller-identity --profile git-pipeline
+npm ci
+npm run typecheck
+npm test
+npm run build
+npm run configure -- --admin-email you@company.com --google-domain company.com
+npx cdk bootstrap --profile git-pipeline
+npm run deploy
+```
+
+Replace the example email and domain. Provider credentials are configured using the callback URLs printed after deployment. The deployment guide covers those required steps and repository rules.
+
+## Development and checks
+
+```bash
+npm run typecheck
+npm test
+npm run build
+CDK_DEFAULT_ACCOUNT=111111111111 CDK_DEFAULT_REGION=us-east-1 npm run synth -- --no-lookups --quiet
+```
+
+The dummy account number is for offline template validation only. Use your real profile for deployment.
+
+Tests cover pipeline-scoped delegation, admin grants, branding access, concurrent branch numbering, development discard, authorization, origin validation, deactivation, work item readiness, promotion grouping, owner conflict assignment, and actual Git cherry-pick isolation/conflicts in temporary repositories. Local HTTP checks can verify the demo API. Live OAuth and AWS/GitHub integration require your provider registrations and deployment.
+
+For real AWS-backed local development, copy `.env.example` to `.env`, set `DEMO_MODE=false`, supply deployed resource names, and register the localhost OAuth callbacks separately. Set `appUrl` only for the deployed site; local requests use `APP_URL` from `.env`.
+
+## First-version boundaries
+
+- GitHub.com is the repository provider. Issue keys are entered manually; Jira/GitHub Issues synchronization is not included.
+- Repository settings must allow **squash merging only**. Configure branch protection, reviews, and required CI checks in GitHub. The app does not merge PRs or bypass those rules.
+- Work items promoted together share a squash commit and must continue together in later stages. Select them in the intended dependency order. Semantic dependency detection is not included.
+- One active promotion per pipeline; this personal-account deployment runs one CodeBuild worker at a time across pipelines. A promotion holds its lock until completed or canceled.
+- Conflicts create in-app requests. Email, Slack, and GitHub notification delivery are not included.
+- PR creation uses signed GitHub push webhooks. Each Promote action merges the current PR and queues the following stage PR automatically. GitHub can block merges pending required reviews, checks, or conflict resolution; resolve the blocker and retry Promote. Failed webhook deliveries can be redelivered in GitHub; the next push also retries PR discovery/creation.
+- Pipeline stages are fixed after creation. The Manage members tab allows admins/release managers to manage membership and release-manager assignments. Saved pipeline member emails grant sign-in access before the first login; Google/GitHub must verify the matching email. Setup lets administrators grant admin access to existing users; automatic invitation emails, admin revocation, and pipeline deletion are not included.
+- Installation needs one bootstrap administrator (`--admin-email`). Administrators automatically have release-manager access to every pipeline, including new pipelines. Additional release managers are scoped to each pipeline and can be any existing member. Setup remains restricted to administrators.
+- Git workers have a 15-minute limit. Large repositories may need longer builds or a Fargate worker.
+- The board loads pipeline history into memory; add paginated history endpoints before large-scale use.
+- JWT sessions expire after eight hours. Admission changes apply within the config cache interval; there is no per-session revocation UI. Google and GitHub identities remain separate owner IDs, so developers should use the same provider throughout a work item's lifecycle.
+
+See [architecture and workflow](docs/architecture.md), [AWS setup and recovery](docs/aws-deployment.md), and [validation notes](docs/validation.md).
+
+For failed branch creation, discard retains any existing remote PRs because the branch may belong to another change. The app checks all matching PR pages for merged work before discarding.
+
+## Develop from VS Code or Cursor
+
+Create a work item, then use **Copy** beside its branch name. In your local repository:
+
+```bash
+git fetch origin
+git switch --track origin/work/000001
+# Make changes, stage them, and commit in your editor.
+git push
+```
+
+Replace `work/000001` with the copied name. Once the GitHub App push webhook is configured, the first push with new commits opens a pull request into the pipeline's first stage. A local commit alone cannot trigger GitHub. Branch creation without new commits does not create a PR. Later pushes update the same PR; closed PRs are left closed. Use **View Pull Request** on the card to review it, then **Promote to next stage** (or select cards and **Promote selected**) to merge and move the work into the first stage. The app discovers the matching PR automatically and opens a promotion PR against the following branch using only the selected commits. Continue promoting one stage at a time until production. Already merged PRs can also be promoted safely. Existing ready cards without a promotion PR first prepare that PR; once it is ready, Promote merges it and advances the cards. Local demo mode does not contact GitHub.
+
+Enable the webhook and set `githubWebhookSecret` as described in the [GitHub App setup](docs/aws-deployment.md#7-configure-the-github-app-for-repositories).
+
+
+Open the **Manage members** tab to see existing app members and GitHub repository collaborators in one full-width table. When a pipeline is created, this tab opens automatically. Repository collaborators (including people with access through organization teams) are loaded automatically and checked every minute while the tab is open. **Sync GitHub** refreshes the list on demand. Accepted GitHub invitations appear on a subsequent sync; pending invitations are not app memberships. Discovery requires repository **Metadata: Read-only**, which is included automatically for GitHub Apps.
+
+For each collaborator, the app calls `GET /users/{username}` with GitHub API version `2026-03-10` to obtain their profile name and public email. Public profile details may be cached for five minutes to reduce GitHub API usage; repository access is rechecked on every sync. GitHub can return `email: null`; enter the person's sign-in email directly in the table in that case. Edit a prefilled public email if they use a different verified email to sign in. Select **Member**, review pending additions, then **Save**. A linked GitHub username appears only once across the existing and pending lists. Discovering a collaborator never grants app access or a release-manager role; these require explicit selection and saving. Administrators and release managers can sync the repository directory. A failed sync retains the last successful list, and a failed profile lookup still shows the collaborator with a manually editable email.
+
+Saved email addresses grant sign-in access before the first login; Google or GitHub must verify the matching email. Existing email cells can also be edited: saving moves membership, GitHub username links, and release-manager assignments to the new address. Existing work item ownership remains with the original email. Duplicate or invalid sign-in emails are rejected before saving.
+
+Below the table, **Add new members** accepts an email or GitHub username. Both use the same review and pending-addition flow. **Add multiple email addresses** also accepts commas, semicolons, whitespace, or new lines. Share the app URL manually; the app does not send invitation email. A GitHub username is optional for app sign-in. Saving a username grants or checks repository write access and may send a GitHub invitation; members must accept invitations before accessing the repository. Existing write/admin permissions are preserved. This requires repository **Administration: Read and write**, approved on the app installation ([GitHub collaborator API](https://docs.github.com/en/rest/collaborators/collaborators#add-a-repository-collaborator)). If GitHub rejects access, membership is not saved; invitations already sent are retained so saving can be retried. Removing pipeline membership does not revoke repository access, which may be shared with other pipelines. Demo mode simulates invitations and includes example repository collaborators.
+
+
+The **+** button in the **In Progress** column creates a new work item using the same form as **New work item**. It is disabled while the pipeline is inactive or an action is running.
+
+
+### GitHub reconciliation and drift alerts
+
+Signed **Push**, **Pull request**, and **Branch or tag deletion** webhooks reconcile active pipelines against live GitHub state. Squash merges made directly in GitHub advance development cards or complete the matching promotion and release its lock. Reconciliation verifies repository, PR branches, single-parent squash commits, and continued presence on the target stage before updating cards. It does not queue another stage automatically; select the ready cards and Promote to continue.
+
+The board shows alerts for closed unmerged PRs, missing stage/work/promotion branches, unverifiable merges, and unexpected stage movement. Forward movement is expected only when every new commit is a verified, tracked squash merge. Force pushes and unrelated commits require review. Deleted source branches after a verified merge are normal. Restoring a branch or reopening a PR clears its alert on the next reconciliation; movement alerts remain until a release manager acknowledges them. Acknowledgement records who reviewed the movement and does not repair Git history.
+
+Release managers can choose **Reconcile GitHub** to recover from missed webhook deliveries, including PRs opened externally. New pipelines capture stage heads at creation. Existing pipelines establish their baseline on their first successful reconciliation; a stage push webhook can also supply its previous SHA. Read failures leave the previous check visible and do not turn permission errors or outages into deletion alerts. Concurrent changes fail safely; refresh and retry reconciliation or redeliver the webhook. There is no scheduled polling or email notification; alerts appear on the board. Inactive pipelines require manual reconciliation or reactivation.

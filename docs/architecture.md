@@ -1,0 +1,108 @@
+# Architecture and workflow
+
+The user's request defines the product scope. The supplied [architecture note](../release_stride_architecture_on_aws_and_git.md) is reference material, not an instruction to provision external systems.
+
+The reference's useful concepts are work items, ordered stages, selected promotions, approval gates, conflict assignment, and activity history. This app implements these concepts for GitHub repositories.
+
+## Deployment shape
+
+```mermaid
+flowchart LR
+  U[Browser] --> CF[CloudFront]
+  CF --> S3[Private S3 frontend]
+  CF --> API[API Gateway /api/*]
+  API --> L[Lambda API + Auth.js]
+  L --> D[(DynamoDB)]
+  L --> SEC[Secrets Manager]
+  L <--> O[Google / GitHub OAuth]
+  L --> GH[GitHub App API]
+  L --> CB[CodeBuild Git worker]
+  CB --> D
+  CB --> SEC
+  CB --> GIT[GitHub promotion branches + PRs]
+```
+
+CloudFront sends `/api/*` to API Gateway with caching disabled, preserving cookies and OAuth query parameters. The static frontend uses a private S3 origin with Origin Access Control. Auth.js receives URLs reconstructed from the configured application origin, rather than trusting arbitrary incoming host values.
+
+The browser receives an encrypted, HttpOnly session cookie. Mutation endpoints require an exact Origin match and JSON content type. Auth.js manages OAuth state, callback validation, CSRF protection on its own routes, and provider exchanges. Installation seeds one administrator using an explicit verified email in the configuration secret. Authenticated users are registered in DynamoDB; administrators can grant admin access to existing users through Setup. Effective admin roles are rechecked against persisted grants on every API request. Admission still requires the approved email list or verified Workspace domain. Google Workspace domain admission requires the provider's verified email and hosted-domain claim; the domain hint alone does not grant access. GitHub admission uses the provider's verified email endpoint and an explicit allowed/admin email.
+
+Auth.js Core is used directly because the API uses standard Request/Response handlers rather than a Next.js server. Its upstream API is experimental, so dependency versions are recorded in `package-lock.json` and should be updated with the authentication flow retested.
+
+## Why this stack
+
+TypeScript keeps frontend, API, worker, and infrastructure in one language. Vite is sufficient for an authenticated internal app with no public SEO requirements. Lambda and DynamoDB avoid idle application-server/database capacity. CodeBuild supplies a disposable Git-capable environment without putting long-running Git operations inside request handlers. CDK keeps deployment reproducible. A GitHub App gives repository-scoped installation credentials instead of storing a developer's personal access token.
+
+Google and GitHub sign-in are supported directly through Auth.js. Cognito has built-in Google federation, but GitHub is not one of its built-in social providers; using Cognito would add a broker or custom authentication integration for the requested dual-provider experience. [AWS social-provider documentation](https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-social-idp.html), [Auth.js Core](https://authjs.dev/reference/core).
+
+## Work item lifecycle
+
+1. Admin installs the GitHub App on selected repositories and configures ordered stages, such as `integration → uat → staging → main`. The final branch must exist. Before saving the pipeline, the API creates missing stage branches backward from their immediate next stage: `staging` from `main`, `uat` from `staging`, then `integration` from `uat`.
+2. Developer enters a reference key, title, and type: feature, bug, or task.
+3. The API records the work item and allocates an app-wide sequence number and creates a branch from the current first-stage head, such as `work/000001`, and shows it in In Progress. Reference keys are uppercase but may repeat; every new branch receives its own number. Existing branch names are preserved.
+4. Developer pushes code and creates a PR into `integration`. GitHub owns reviews and required checks.
+5. After squash merging, the owner or admin enters the PR number in **Sync PR**. The API checks both repository identities, source branch, target branch, merged status, single-parent commit, and commit ancestry on the stage branch.
+6. The card becomes ready in the first stage.
+
+## Promotion lifecycle
+
+1. An administrator or pipeline release manager selects ready items in the preceding stage. The API checks adjacent-stage movement, complete commit groups, pipeline membership, and activation.
+2. The API acquires a conditional DynamoDB lock for the pipeline. A second promotion or deactivation cannot acquire this lock while a promotion is pending.
+3. CodeBuild clones the repository, branches from the destination head, and cherry-picks each selected unique squash SHA in selection order. Repository application code is not executed by this worker.
+4. If clean, the worker pushes the promotion branch and opens a PR. GitHub branch rules and CI remain responsible for code review and validation.
+5. Humans review and squash merge the PR in GitHub. The release manager selects **Verify merged PR** in the app.
+6. The API verifies the merged PR and atomically advances every selected item, resolves its open requests, records the new shared squash SHA, and releases the promotion lock.
+
+Combining items into one promotion produces one squash commit. Every member of that group must be selected together at the next stage, preventing a later selection from silently including unselected work. This is a first-version tradeoff; independent per-item promotion history across batch merges would require a more sophisticated commit mapping model.
+
+## Conflict lifecycle
+
+1. On a textual Git conflict, the worker captures conflicting paths and aborts the current cherry-pick. It pushes a branch containing any earlier successful selected commits. The target branch is unchanged.
+2. An administrator or release manager chooses **Request resolution**. The request is assigned to the owner of the work item whose commit conflicted, with the destination stage, branch, instructions, and remaining commit list.
+3. The assigned developer sees the request in the app, checks out that branch locally, cherry-picks all remaining commits, resolves conflicts, and pushes the finished result.
+4. **Submit resolution** opens a PR for the resolution branch. The developer cannot complete the promotion; an administrator or release manager verifies it after GitHub review and squash merge.
+
+Manual conflict resolution can alter the selected changes. The reviewer must inspect the full PR diff and verify all selected work items remain represented. Git itself cannot prove semantic correctness or detect every application dependency.
+
+## State and failure handling
+
+DynamoDB keys use an organization partition for pipeline summaries and `P#<id>` partitions for work items, promotions, requests, events, and the pipeline lock. Version-checked writes reject stale edits. Multi-item completion uses a transaction. Audit events are separate writes, so the MVP timeline is operational history rather than a tamper-proof, transactionally complete audit ledger.
+
+Locks have no automatic expiry. A timeout must not let a second worker overlap an uncertain first worker. CodeBuild build IDs are saved for reconciliation. Failed/timed-out builds are inspected and reconciled before the administrator cancels the promotion or reattaches an existing PR. Remote promotion branches are retained for investigation; cancellation closes open PRs but does not delete branches or revert commits.
+
+## Application deployment versus repository deployment
+
+The CDK stack deploys **ReleaseStride itself** into the personal AWS account. Connected repositories can contain any application. Their tests, pre-merge validation, environment deployments, and rollback procedures must be supplied by their own workflows. This first version has no generic deployment adapter and does not implement validate-only deployment, dependency combining, or a deployment-before-final-merge transaction.
+
+## Organization and pipeline permissions
+
+Setup is admin-only and stores the organization name and optional HTTPS logo URL. The ReleaseStride logo appears when no logo is configured. Existing saved organization names are preserved; administrators can change them in Setup. The initial administrator is a superuser and one person is sufficient for installation. Persisted administrator grants supplement the bootstrap configuration; there is no administrator-revocation UI yet.
+
+Every administrator has release-manager rights to every pipeline by default, including newly created pipelines. Per-pipeline `releaseManagers` adds delegation without granting organization-wide administration. Legacy pipelines without that field remain accessible to administrators; existing stage indices and branch names require no migration. Manage Pipeline permits release managers and administrators to add existing app users and assign any member as a release manager. Ordinary members have read-only access to this view. Version-checked writes reject stale access changes. Release managers cannot remove their own access through this view.
+
+Developers create work only from the first stage and verify their own merged PRs into it. Later promotions, completion, conflict requests, cancellation, reconciliation and activation require a release manager or administrator. Application roles do not grant GitHub repository permissions or bypass review/check policies. Development discard is limited to the owner, release manager or administrator; it closes open source PRs into the first stage, checks for merged PRs, retains branches, and records the discarded item and an activity event. External GitHub merges and app operations are not one distributed transaction: teams must avoid concurrently merging a PR being discarded.
+
+The In Progress column is derived from existing work item status at stage index zero; it is not added to the pipeline's stored Git stages. Syncing a verified merged PR changes the status to ready, displaying the card in Integration without changing the worker's stage numbering.
+
+## Enterprise pipeline research
+
+[Azure Pipelines permissions](https://learn.microsoft.com/en-us/azure/devops/pipelines/policies/permissions?view=azure-devops) scopes release permissions at organization/project/pipeline levels and separates viewing from administration. [GitLab protected branches](https://docs.gitlab.com/user/project/repository/branches/protected/) separates allowed-to-merge permissions from protected-branch push permissions and supports Code Owner review gates. These practices support pipeline-scoped release delegation while repository protections continue to enforce review and checks. This app uses that model rather than granting every developer organization-wide administration.
+
+For failed branch creation, discard retains any existing remote PRs because the branch may belong to another change. The app checks all matching PR pages for merged work before discarding.
+
+## Automatic branch numbering
+
+New work item branches follow `work/000001`, with a six-digit minimum width. `work/` distinguishes these branches from pull requests and user-supplied reference keys. A DynamoDB atomic increment at `ORG / COUNTER#WORK_ITEM` allocates a monotonically increasing app-wide number before branch creation; using a global counter prevents duplicate names across pipelines connected to the same repository. The counter persists across deployments. Failed writes or branch creation may consume numbers, so gaps are expected and numbers are never recycled. Local demo counters reset with the demo data. Existing reference-based branches and work items require no migration. Pre-existing external branches in the `work/` namespace still cause GitHub creation to fail safely; the app never overwrites them.
+
+## Stage branch initialization
+
+Repository preparation checks squash-only settings and reads all configured stage heads before creating anything. The final stage is the required existing base. Missing earlier stages are created in reverse order using the SHA of their immediate next stage, including that stage's distinct existing head when present. Existing branch heads are never reset. A concurrent create returning GitHub 422 is accepted only if the branch can then be read; earlier stages use that actual head. A rules/permission failure or timeout may leave a partial set of branches; retries reuse those branches. Pipeline metadata is saved only after branch preparation succeeds. Created branches are listed in the pipeline creation activity event.
+
+The GitHub App needs Contents write permission and must satisfy branch creation rules; setup does not bypass protections. [GitHub reference creation API](https://docs.github.com/en/rest/git/refs#create-a-reference) creates branches at a supplied commit and cannot initialize empty repositories. Stage initialization and the pipeline database write are not a cross-service transaction, so branches are retained on a failed pipeline save.
+
+## Development PR automation
+
+`POST /api/webhooks/github` accepts signed GitHub App push deliveries without a browser session or browser-origin check. A configured `githubWebhookSecret` and valid raw-body HMAC-SHA256 signature are required before parsing or accessing pipeline data. Only active pipelines matching the installation and repository, and tracked `in_progress` branches at stage zero, are considered. Tags and branch deletion events are ignored.
+
+The handler discovers existing PRs for the work branch and first-stage base before comparing commits and creating a PR. Initial branch creation has no commits ahead and is ignored. Open, closed and merged PRs are reused; concurrent create conflicts are resolved by re-querying GitHub. The source PR number is saved with a version check and is displayed by the board; readiness still requires explicit merged-PR verification. PR creation does not merge changes or advance the work item. Processing is synchronous, so failed deliveries need GitHub redelivery or another push. Discard and webhook creation can race with external GitHub operations; avoid discarding during an active push.
+
+Each work card offers clipboard copying of its branch name, success feedback and a manual-copy error message if clipboard access fails. Developers fetch and check out that branch in VS Code or Cursor, then commit and push normally.

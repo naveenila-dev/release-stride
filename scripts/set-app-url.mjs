@@ -1,0 +1,10 @@
+import { readFile } from 'node:fs/promises';
+import { SecretsManagerClient, GetSecretValueCommand, PutSecretValueCommand } from '@aws-sdk/client-secrets-manager';
+const outputs = JSON.parse(await readFile('dist/outputs.json', 'utf8'));
+const appUrl = outputs.GitPipeline.AppUrl;
+if (!/^https:\/\/[a-z0-9]+\.cloudfront\.net$/.test(appUrl)) throw new Error('Unexpected app URL');
+const client = new SecretsManagerClient({});
+const secret = await client.send(new GetSecretValueCommand({ SecretId: 'git-pipeline/config' }));
+const config = JSON.parse(secret.SecretString); config.appUrl = appUrl;
+await client.send(new PutSecretValueCommand({ SecretId: 'git-pipeline/config', SecretString: JSON.stringify(config) }));
+console.log(`App: ${appUrl}\nGoogle callback: ${appUrl}/api/auth/callback/google\nGitHub callback: ${appUrl}/api/auth/callback/github\nAdd provider credentials to git-pipeline/config. Cached settings refresh within 60 seconds.`);
