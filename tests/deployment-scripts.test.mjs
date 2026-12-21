@@ -1,7 +1,33 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { getEnvironment, ENVIRONMENT_NAMES } from '../deployment/environments.mjs';
-import { validateDeploymentSource, deploymentAccessTemplate } from '../scripts/aws-environments.mjs';
+import { validateDeploymentSource, deploymentAccessTemplate, bootstrapArguments } from '../scripts/aws-environments.mjs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+test('bootstrap app passes CLI stack selection without application assets', () => {
+  const outdir = mkdtempSync(join(tmpdir(), 'release-stride-bootstrap-'));
+  try {
+    const environment = getEnvironment('dev');
+    const args = bootstrapArguments(environment, '123456789012', environment.region);
+    const app = args[args.indexOf('--app') + 1];
+    assert.equal(app, 'node infra/bootstrap.mjs');
+    const result = spawnSync(process.execPath, ['node_modules/aws-cdk/bin/cdk', 'synth',
+      '--app', app, '--output', outdir, '--no-lookups', '--quiet'], {
+      cwd: new URL('../', import.meta.url), encoding: 'utf8', env: { ...process.env, CDK_OUTDIR: outdir }
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const manifest = JSON.parse(readFileSync(join(outdir, 'manifest.json'), 'utf8'));
+    const stacks = Object.values(manifest.artifacts ?? {}).filter(artifact => artifact.type === 'aws:cloudformation:stack');
+    assert.equal(stacks.length, 1);
+    const template = JSON.parse(readFileSync(join(outdir, stacks[0].properties.templateFile), 'utf8'));
+    assert.deepEqual(template.Resources ?? {}, {});
+  } finally {
+    rmSync(outdir, { recursive: true, force: true });
+  }
+});
 
 const sha = 'abc123';
 for (const name of ENVIRONMENT_NAMES) {

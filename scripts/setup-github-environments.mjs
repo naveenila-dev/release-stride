@@ -36,9 +36,22 @@ async function main() {
     return { type: 'User', id: api('GET', `users/${name}`).id };
   });
   const path = `repos/${repository}/environments/${environment.githubEnvironment}`;
-  const result = api('PUT', path, { wait_timer: 0, reviewers,
-    prevent_self_review: values['prevent-self-review'], can_admins_bypass: false,
-    deployment_branch_policy: { protected_branches: false, custom_branch_policies: true } });
+  let result;
+  try {
+    result = api('PUT', path, {
+      // Do not request reviewer/wait-timer features for automatic environments:
+      // private repositories may support environments without those paid features.
+      ...(reviewers.length ? { reviewers, prevent_self_review: values['prevent-self-review'], can_admins_bypass: false } : {}),
+      deployment_branch_policy: { protected_branches: false, custom_branch_policies: true }
+    });
+  } catch (error) {
+    if (/billing plan|supports the required reviewers/i.test(error.message)) {
+      throw new Error(`GitHub cannot configure approval rules for ${environment.githubEnvironment} on this repository's plan. ` +
+        'Private/internal repositories need GitHub Enterprise for environment required reviewers; Pro/Team support these rules only for public repositories. ' +
+        'The required approval gate has not been removed. See docs/aws-environments.md for options.\n' + error.message);
+    }
+    throw error;
+  }
   if (['stage', 'prod'].includes(environment.name) && !result.protection_rules?.some(rule => rule.type === 'required_reviewers' && rule.reviewers?.length)) {
     throw new Error('GitHub did not enable required reviewers. Check plan support before deploying.');
   }

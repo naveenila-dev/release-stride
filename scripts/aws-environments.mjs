@@ -12,6 +12,12 @@ const usage = `Usage:
   bash scripts/deploy.sh <dev|qa|stage|prod> --ci   # Protected GitHub Actions job only
 AWS_REGION defaults to the selected environment's configured region.`;
 
+export function bootstrapArguments(environment, account, region) {
+  return ['--no-install', 'cdk', 'bootstrap', `aws://${account}/${region}`,
+    '--app', 'node infra/bootstrap.mjs', '--qualifier', environment.bootstrapQualifier,
+    '--toolkit-stack-name', `ReleaseStride-CDKToolkit-${environment.name}`];
+}
+
 function run(command, args, { capture = false, allowFailure = false, input } = {}) {
   const result = spawnSync(command, args, {
     cwd: root, env: process.env, encoding: 'utf8',
@@ -88,8 +94,7 @@ async function bootstrap(environment, values, identity) {
   await mkdir(directory, { recursive: true });
 
   // Explicit target and qualifier keep bootstrap assets and roles separate for each environment.
-  run('npx', ['--no-install', 'cdk', 'bootstrap', `aws://${identity.Account}/${region}`, '--qualifier', environment.bootstrapQualifier,
-    '--toolkit-stack-name', `ReleaseStride-CDKToolkit-${environment.name}`]);
+  run('npx', bootstrapArguments(environment, identity.Account, region));
 
   const providerArn = `arn:${partition}:iam::${identity.Account}:oidc-provider/token.actions.githubusercontent.com`;
   const provider = run('aws', ['iam', 'get-open-id-connect-provider', '--open-id-connect-provider-arn', providerArn, '--output', 'json'], { capture: true, allowFailure: true });

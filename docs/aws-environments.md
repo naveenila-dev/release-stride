@@ -49,6 +49,12 @@ The script sets environment variables `AWS_ACCOUNT_ID`, `AWS_REGION`, and `AWS_D
 
 ## Branch protection and release process
 
+### GitHub HTTP 422 when configuring reviewers
+
+Required environment reviewers on private/internal repositories require GitHub Enterprise. GitHub Free, Pro, and Team support required environment reviewers only on public repositories. Upgrading a private repository to Pro/Team alone does not enable this feature. If setup returns a billing-plan HTTP 422, keep staging/production blocked until a supported plan or another approval mechanism is configured. Development and QA do not request reviewer or wait-timer features, but private environment access still requires a supporting plan.
+
+To keep the repository private without Enterprise, the pipeline needs a different approval mechanism, such as AWS CodePipeline manual approvals. That requires additional infrastructure and a workflow change; it is not enabled by this setup. Changing repository visibility is a separate decision because it exposes repository contents. See [GitHub's plan restrictions](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments).
+
 Protect all four branches: require pull requests and the workflow's **Checks** status, block direct pushes/force pushes/deletion, and restrict bypasses. Deployments run on a push after checks, so branch protection is what ensures that push came from an approved merge. Promote selected work from `dev` to `qa`, then `stage`, then `main` through ReleaseStride or reviewed pull requests. Cherry-pick promotions are supported; Git ancestry is not used as proof of QA validation.
 
 Before approving **staging**, the QA reviewer confirms the selected changes passed in QA. Before approving **production**, the release approver confirms staging deployment and validation succeeded. These are human approval responsibilities; the workflow does not automatically certify application acceptance tests or verify that cherry-picked commits were deployed upstream.
