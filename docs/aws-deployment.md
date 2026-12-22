@@ -1,5 +1,7 @@
 # Deploy ReleaseStride to your personal AWS account
 
+For `dev → qa → stage → main` deployments, use the [four-environment setup guide](aws-environments.md). This page describes the compatible legacy single-stack installation and provider configuration.
+
 These steps deploy this repository's app using an AWS CLI profile named **`git-pipeline`**. The examples use **`ap-southeast-2`**; set `AWS_REGION` to your chosen supported region before bootstrap/deploy. No AWS resources are created just by running the local demo or building the project.
 
 ReleaseStride retains the legacy CloudFormation stack ID `GitPipeline`, Secrets Manager name `git-pipeline/config`, and example CLI profile `git-pipeline` for deployment compatibility. These are infrastructure identifiers, not product branding. Keep them when updating an existing installation so the rename does not create a separate stack or disconnect its configuration. The new public repository is expected at `naveenila-dev/release-stride`; its links will work after that repository is created.
