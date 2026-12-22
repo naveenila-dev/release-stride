@@ -18,7 +18,12 @@ const { configure } = await import(configureModule);
 const { setAppUrl } = await import(urlModule);
 const { setGithubKey } = await import(keyModule);
 const appUrl = 'https://d123example.cloudfront.net';
-const configuration = { appUrl: 'https://old.cloudfront.net', authSecret: 'keep-existing-session-secret', googleClientId: 'keep-provider' };
+const configuration = {
+  appUrl: 'https://old.cloudfront.net', authSecret: 'keep-existing-session-secret',
+  adminEmails: ['owner@example.com'], allowedEmails: ['developer@example.com'],
+  googleClientId: 'keep-provider', githubWebhookSecret: 'keep-existing-webhook-secret',
+  customSetting: { enabled: true }
+};
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -47,10 +52,28 @@ describe('environment configuration secrets', () => {
     expect(mocks.client).toHaveBeenCalledWith({ region: 'ap-southeast-2' });
   });
 
-  it('preserves existing configuration and the legacy default', async () => {
-    await configure(['--admin-email', 'admin@example.com']);
+  it('preserves an existing single-install configuration when setup is rerun', async () => {
+    await configure(['--admin-email', 'replacement@example.com', '--google-domain', 'replacement.example.com']);
     expect(mocks.send).toHaveBeenCalledTimes(1);
-    expect(mocks.send.mock.calls[0][0].input).toEqual({ SecretId: 'git-pipeline/config' });
+    expect(mocks.send.mock.calls[0][0].input).toEqual({ SecretId: 'release-stride/config' });
+  });
+
+  it('creates a standard single-install configuration with an explicit region', async () => {
+    vi.stubEnv('AWS_PROFILE', 'team-install');
+    vi.stubEnv('AWS_REGION', 'eu-west-1');
+    mocks.send.mockRejectedValueOnce({ name: 'ResourceNotFoundException' });
+    await configure(['--admin-email', ' Admin@Example.com ', '--google-domain', 'example.com']);
+    const [describe, create] = mocks.send.mock.calls.map(([command]) => command.input);
+    expect(describe).toEqual({ SecretId: 'release-stride/config' });
+    expect(create.Name).toBe('release-stride/config');
+    expect(JSON.parse(create.SecretString)).toMatchObject({
+      appUrl: '', adminEmails: ['admin@example.com'], allowedEmails: [], allowedGoogleDomain: 'example.com',
+      authSecret: expect.any(String), githubWebhookSecret: expect.any(String),
+      googleClientId: '', googleClientSecret: '', githubClientId: '', githubClientSecret: '',
+      githubAppId: '', githubPrivateKey: ''
+    });
+    expect(mocks.client).toHaveBeenCalledWith({ region: 'eu-west-1' });
+    expect(process.env.AWS_PROFILE).toBe('team-install');
   });
 
   it('does not create configuration when an existing secret cannot be inspected', async () => {
@@ -85,13 +108,42 @@ describe('post-deployment configuration updates', () => {
     expect(mocks.send).not.toHaveBeenCalled();
   });
 
-  it('honors an explicit region and legacy outputs', async () => {
+  it.each([undefined, 'release-stride/config'])('updates single-install outputs while preserving configuration (secret metadata: %s)', async ConfigSecretName => {
     vi.stubEnv('AWS_REGION', 'us-west-2');
-    mocks.readFile.mockResolvedValue(JSON.stringify({ GitPipeline: { AppUrl: appUrl } }));
+    mocks.readFile.mockResolvedValue(JSON.stringify({
+      ReleaseStride: { AppUrl: appUrl, ConfigSecretName },
+      'ReleaseStride-qa': { AppUrl: 'https://dqaexample.cloudfront.net', Environment: 'qa', ConfigSecretName: 'release-stride/qa/config' }
+    }));
     await setAppUrl([]);
     expect(mocks.readFile).toHaveBeenCalledWith('dist/outputs.json', 'utf8');
     expect(mocks.client).toHaveBeenCalledWith({ region: 'us-west-2' });
-    expect(mocks.send.mock.calls[1][0].input.SecretId).toBe('git-pipeline/config');
+    expect(mocks.send.mock.calls[0][0].input).toEqual({ SecretId: 'release-stride/config' });
+    const update = mocks.send.mock.calls[1][0].input;
+    expect(update.SecretId).toBe('release-stride/config');
+    expect(JSON.parse(update.SecretString)).toEqual({ ...configuration, appUrl });
+  });
+
+  it.each([
+    { 'ReleaseStride-qa': { AppUrl: appUrl, Environment: 'qa', ConfigSecretName: 'release-stride/qa/config' } },
+    { ReleaseStride: [{ AppUrl: appUrl }] },
+    { ReleaseStride: { AppUrl: appUrl, ConfigSecretName: 'release-stride/qa/config' } },
+    { ReleaseStride: { AppUrl: appUrl, ConfigSecretName: 'git-pipeline/config' } }
+  ])('rejects outputs that do not belong to the single installation before contacting AWS', async outputs => {
+    mocks.readFile.mockResolvedValue(JSON.stringify(outputs));
+    await expect(setAppUrl(['--outputs', 'selected.json'])).rejects.toThrow();
+    expect(mocks.readFile).toHaveBeenCalledWith('selected.json', 'utf8');
+    expect(mocks.client).not.toHaveBeenCalled();
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it('rejects former GitPipeline-only outputs without falling back to its configuration secret', async () => {
+    mocks.readFile.mockResolvedValue(JSON.stringify({
+      GitPipeline: { AppUrl: appUrl, ConfigSecretName: 'git-pipeline/config' }
+    }));
+    await expect(setAppUrl([])).rejects.toThrow('Expected stack ReleaseStride');
+    expect(mocks.readFile).toHaveBeenCalledWith('dist/outputs.json', 'utf8');
+    expect(mocks.client).not.toHaveBeenCalled();
+    expect(mocks.send).not.toHaveBeenCalled();
   });
 
   it('stores a PEM only in the selected environment without logging its contents', async () => {
@@ -104,6 +156,32 @@ describe('post-deployment configuration updates', () => {
     expect(JSON.parse(update.SecretString)).toEqual({ ...configuration, githubPrivateKey: key });
     expect(console.log).not.toHaveBeenCalledWith(expect.stringContaining('example-private-key'));
   });
+
+  it('updates the standard installation key while preserving its sessions and provider configuration', async () => {
+    const key = '-----BEGIN PRIVATE KEY-----\nsingle-install-example\n-----END PRIVATE KEY-----';
+    mocks.readFile.mockResolvedValue(key);
+    await setGithubKey(['downloaded.pem']);
+    expect(mocks.readFile).toHaveBeenCalledWith('downloaded.pem', 'utf8');
+    expect(mocks.send.mock.calls[0][0].input).toEqual({ SecretId: 'release-stride/config' });
+    const update = mocks.send.mock.calls[1][0].input;
+    expect(update.SecretId).toBe('release-stride/config');
+    expect(JSON.parse(update.SecretString)).toEqual({ ...configuration, githubPrivateKey: key });
+    expect(console.log).not.toHaveBeenCalledWith(expect.stringContaining('single-install-example'));
+  });
+});
+
+it.each([
+  { name: 'configure', run: configure, args: ['--admin-email', 'admin@example.com'] },
+  { name: 'set-app-url', run: setAppUrl, args: [] },
+  { name: 'set-github-key', run: setGithubKey, args: ['downloaded.pem'] }
+])('$name leaves the single-install region and credentials to the AWS SDK when no region is supplied', async ({ run, args, name }) => {
+  vi.stubEnv('AWS_PROFILE', 'team-install');
+  mocks.readFile.mockResolvedValue(name === 'set-app-url'
+    ? JSON.stringify({ ReleaseStride: { AppUrl: appUrl } })
+    : '-----BEGIN PRIVATE KEY-----\nexample\n-----END PRIVATE KEY-----');
+  await run(args);
+  expect(mocks.client).toHaveBeenCalledWith({ region: undefined });
+  expect(process.env.AWS_PROFILE).toBe('team-install');
 });
 
 it.each([configure, setAppUrl, setGithubKey])('rejects unknown environments before reading files or contacting AWS', async run => {

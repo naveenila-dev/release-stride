@@ -16,7 +16,7 @@ afterAll(() => rmSync(temporaryDirectory, { recursive: true, force: true }));
 
 function createStack(app: cdk.App, name?: string) {
   const environment = name ? getEnvironment(name) : undefined;
-  return new ReleaseStrideStack(app, environment?.stackName ?? 'GitPipeline', {
+  return new ReleaseStrideStack(app, environment?.stackName ?? 'ReleaseStride', {
     deploymentConfig: environment,
     buildDirectory: temporaryDirectory,
     synthesizer: new cdk.DefaultStackSynthesizer({ qualifier: environment?.bootstrapQualifier }),
@@ -25,7 +25,7 @@ function createStack(app: cdk.App, name?: string) {
 }
 
 describe('AWS deployment environments', () => {
-  it('rejects misspelled environments instead of targeting the legacy stack', () => {
+  it('rejects misspelled environments instead of targeting the standard installation', () => {
     expect(() => getEnvironment('production')).toThrow('Unknown environment');
     expect(() => getEnvironment('__proto__')).toThrow('Unknown environment');
   });
@@ -52,6 +52,7 @@ describe('AWS deployment environments', () => {
       const serialized = JSON.stringify(template.toJSON());
       expect(serialized).toContain(environment.secretName);
       expect(serialized).toContain(`cdk-${environment.bootstrapQualifier}-assets-111111111111-${environment.region}`);
+      expect(serialized).not.toContain('release-stride/config');
       expect(serialized).not.toContain('git-pipeline/config');
       expect(serialized).not.toContain('Fn::ImportValue');
       for (const other of ENVIRONMENT_NAMES.filter(name => name !== environment.name)) {
@@ -63,12 +64,33 @@ describe('AWS deployment environments', () => {
     expect(stacks.map(({ environment }) => environment.branch)).toEqual(['dev', 'qa', 'stage', 'main']);
   });
 
-  it('keeps existing deployments on GitPipeline and their existing secret', () => {
-    const app = new cdk.App({ outdir: join(temporaryDirectory, 'legacy') });
+  it('supports a standard single installation with retained data and default bootstrap settings', () => {
+    const app = new cdk.App({ outdir: join(temporaryDirectory, 'standard') });
     const stack = createStack(app);
-    expect(stack.stackName).toBe('GitPipeline');
+    expect(stack.stackName).toBe('ReleaseStride');
     const template = Template.fromStack(stack);
-    template.hasOutput('ConfigSecretName', { Value: 'git-pipeline/config' });
-    expect(JSON.stringify(template.toJSON())).not.toContain('release-stride/dev/config');
+    template.hasOutput('ConfigSecretName', { Value: 'release-stride/config' });
+    template.resourceCountIs('AWS::SecretsManager::Secret', 0);
+    // Keep these logical IDs stable across updates to an installation.
+    expect(Object.keys(template.findResources('AWS::DynamoDB::Table'))).toEqual(['Data666C94C7']);
+    expect(Object.keys(template.findResources('AWS::S3::Bucket'))).toEqual(['Web3C8945DB']);
+    for (const type of ['AWS::DynamoDB::Table', 'AWS::S3::Bucket']) {
+      template.hasResource(type, { DeletionPolicy: 'Retain', UpdateReplacePolicy: 'Retain' });
+    }
+    template.hasParameter('BootstrapVersion', { Default: '/cdk-bootstrap/hnb659fds/version' });
+    const definition = template.toJSON();
+    const serialized = JSON.stringify(definition);
+    expect(serialized).toContain('cdk-hnb659fds-assets-111111111111-us-east-1');
+    expect(serialized).not.toContain('GitPipeline');
+    expect(serialized).not.toContain('git-pipeline');
+    for (const name of ENVIRONMENT_NAMES) {
+      expect(serialized).not.toContain(getEnvironment(name).secretName);
+    }
+    expect(definition.Outputs).not.toHaveProperty('Environment');
+    expect(definition.Outputs).not.toHaveProperty('SourceBranch');
+    const tagKeys = Object.values(definition.Resources).flatMap((resource: any) =>
+      (resource.Properties?.Tags ?? []).map((tag: { Key: string }) => tag.Key));
+    expect(tagKeys).not.toContain('Environment');
+    expect(tagKeys).not.toContain('SourceBranch');
   });
 });

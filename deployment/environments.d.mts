@@ -1,4 +1,5 @@
 export type EnvironmentName = 'dev' | 'qa' | 'stage' | 'prod';
+export const DEFAULT_INSTALLATION: Readonly<{ stackName: string; secretName: string }>;
 export interface DeploymentEnvironment {
   readonly name: EnvironmentName;
   readonly branch: string;

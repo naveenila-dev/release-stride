@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 
+export const DEFAULT_INSTALLATION = Object.freeze({ stackName: 'ReleaseStride', secretName: 'release-stride/config' });
 export const ENVIRONMENT_NAMES = Object.freeze(['dev', 'qa', 'stage', 'prod']);
 const configuration = JSON.parse(readFileSync(new URL('./environments.json', import.meta.url), 'utf8'));
 const uniqueFields = ['branch', 'githubEnvironment', 'stackName', 'secretName', 'bootstrapQualifier'];

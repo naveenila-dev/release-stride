@@ -3,13 +3,13 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { SecretsManagerClient, GetSecretValueCommand, PutSecretValueCommand } from '@aws-sdk/client-secrets-manager';
-import { getEnvironment } from '../deployment/environments.mjs';
+import { DEFAULT_INSTALLATION, getEnvironment } from '../deployment/environments.mjs';
 
 export async function setAppUrl(args = process.argv.slice(2)) {
   const { values } = parseArgs({ args, options: { environment: { type: 'string' }, outputs: { type: 'string' } } });
   const environment = values.environment === undefined ? undefined : getEnvironment(values.environment);
-  const stackName = environment?.stackName ?? 'GitPipeline';
-  const secretName = environment?.secretName ?? 'git-pipeline/config';
+  const stackName = environment?.stackName ?? DEFAULT_INSTALLATION.stackName;
+  const secretName = environment?.secretName ?? DEFAULT_INSTALLATION.secretName;
   const outputFile = values.outputs ?? (environment ? `dist/outputs/${values.environment}.json` : 'dist/outputs.json');
   const outputs = JSON.parse(await readFile(outputFile, 'utf8'));
   const stack = outputs[stackName];

@@ -1,10 +1,14 @@
-# Deploy ReleaseStride to your personal AWS account
+# Install ReleaseStride in your AWS account
 
-For `dev → qa → stage → main` deployments, use the [four-environment setup guide](aws-environments.md). This page describes the compatible legacy single-stack installation and provider configuration.
+Use this guide to install one instance of ReleaseStride for your team. It covers AWS infrastructure, sign-in providers, GitHub App integration, and creating your first pipeline. The installed app can manage multiple repositories and pipelines, each with its own stage branches configured in ReleaseStride.
 
-These steps deploy this repository's app using an AWS CLI profile named **`git-pipeline`**. The examples use **`ap-southeast-2`**; set `AWS_REGION` to your chosen supported region before bootstrap/deploy. No AWS resources are created just by running the local demo or building the project.
+Contributors and maintainers developing and releasing the ReleaseStride codebase can use the [development and release environment guide](aws-environments.md).
 
-ReleaseStride retains the legacy CloudFormation stack ID `GitPipeline`, Secrets Manager name `git-pipeline/config`, and example CLI profile `git-pipeline` for deployment compatibility. These are infrastructure identifiers, not product branding. Keep them when updating an existing installation so the rename does not create a separate stack or disconnect its configuration. The new public repository is expected at `naveenila-dev/release-stride`; its links will work after that repository is created.
+Use your existing AWS CLI profile for the intended account. Replace `your-existing-profile` in the examples with its local name; that name is independent of ReleaseStride's infrastructure names. AWS CLI, CDK, and the setup helpers use the exported `AWS_PROFILE`.
+
+The examples use **`ap-southeast-2`**; set `AWS_REGION` to your chosen supported region before bootstrap/deploy. No AWS resources are created just by running the local demo or building the project.
+
+The default installation uses CloudFormation stack `ReleaseStride` and Secrets Manager secret `release-stride/config`.
 
 ## 1. Check prerequisites and account
 
@@ -12,15 +16,15 @@ Use Node.js 26+, npm, Git, and AWS CLI v2. Docker is not required.
 
 ```bash
 cd /path/to/release-stride
-export AWS_PROFILE=git-pipeline
+export AWS_PROFILE=your-existing-profile
 export AWS_REGION=ap-southeast-2
-aws sts get-caller-identity --profile git-pipeline
-aws configure get region --profile git-pipeline
+aws sts get-caller-identity
+aws configure get region
 node --version
 git --version
 ```
 
-Confirm the returned account is your personal account. Use a deployment identity allowed to create CloudFormation stacks, IAM roles/policies, Lambda, API Gateway, CloudFront, S3, DynamoDB, CodeBuild, CloudWatch Logs, and Secrets Manager resources, and pass the generated service roles. Runtime roles are created by CDK with resource-scoped permissions. You do not need to change your existing AWS access keys or put them in application files.
+Confirm the returned account is the AWS account where you intend to install ReleaseStride. Use a deployment identity allowed to create CloudFormation stacks, IAM roles/policies, Lambda, API Gateway, CloudFront, S3, DynamoDB, CodeBuild, CloudWatch Logs, and Secrets Manager resources, and pass the generated service roles. Runtime roles are created by CDK with resource-scoped permissions. You do not need to change your existing AWS access keys or put them in application files.
 
 Create an AWS Budget alert appropriate for your account before leaving the app running. This is a low-idle-cost architecture, not a guarantee of zero cost or Free Tier eligibility. Budget alerts notify you; they do not impose a hard spending cap.
 
@@ -47,7 +51,7 @@ npm run configure -- --admin-email you@your-company.com --google-domain your-com
 
 For a personal Gmail account, omit `--google-domain` and put approved people in `allowedEmails`; the initial admin email is admitted automatically. Do not use `gmail.com` as an enterprise domain.
 
-This command creates **`git-pipeline/config`** in Secrets Manager, including a generated session secret. It leaves provider fields blank until the app's URL is known. If the secret already exists, it is preserved. Edit existing configuration in Secrets Manager instead of rerunning this command to change it.
+This command creates **`release-stride/config`** in Secrets Manager, including a generated session secret. It leaves provider fields blank until the app's URL is known. If the secret already exists, it is preserved. Edit existing configuration in Secrets Manager instead of rerunning this command to change it.
 
 The secret's fields are:
 
@@ -68,11 +72,11 @@ The app rechecks admission from this secret on API requests, with a configuratio
 ## 4. Bootstrap and deploy
 
 ```bash
-npx cdk bootstrap --profile git-pipeline
+npx cdk bootstrap
 npm run deploy
 ```
 
-CDK will show the IAM changes it needs before deployment. The deployment script uses `--profile git-pipeline`; keep the exported `AWS_PROFILE` and `AWS_REGION` for the subsequent SDK command that updates `appUrl`.
+CDK will show the IAM changes it needs before deployment. Keep `AWS_PROFILE` and `AWS_REGION` exported so deployment and the subsequent SDK command that updates `appUrl` use the same account and region.
 
 Bootstrap is normally once per account/region. It creates CDK's asset bucket and deployment roles. The deploy creates the application's services and writes resource outputs to `dist/outputs.json`. CloudFront provisioning can take several minutes. [AWS CDK bootstrap guide](https://docs.aws.amazon.com/cdk/v2/guide/bootstrapping-env.html).
 
@@ -98,7 +102,7 @@ The sign-in page will not have usable providers until the next steps are complet
 2. For your enterprise Workspace, select the internal audience if available and appropriate for your organization's policy. For an external app in testing, add your permitted test users.
 3. Create an OAuth client of type **Web application**.
 4. Add the exact deployed Google callback from step 4 as an authorized redirect URI. If the UI asks for an authorized JavaScript origin, use the app origin without a path.
-5. In AWS Secrets Manager, open `git-pipeline/config`, retrieve/edit its value, and set `googleClientId` and `googleClientSecret`. Preserve the other keys, especially `authSecret` and `appUrl`.
+5. In AWS Secrets Manager, open `release-stride/config`, retrieve/edit its value, and set `googleClientId` and `googleClientSecret`. Preserve the other keys, especially `authSecret` and `appUrl`.
 6. Ensure `adminEmails` includes the verified email you will use. Set `allowedGoogleDomain` to your Workspace domain, or use `allowedEmails` for individual admissions.
 
 The app asks for `openid email profile`, requires a verified email, and validates the hosted-domain claim for domain-wide admission. A Google Workspace administrator may need to approve the OAuth application. [Auth.js Google setup](https://authjs.dev/reference/core/providers/google).
@@ -109,7 +113,7 @@ For real local OAuth development, register `http://localhost:5173/api/auth/callb
 
 1. In GitHub **Settings → Developer settings → OAuth Apps**, create an OAuth App for user sign-in.
 2. Set its Homepage URL to the deployed app origin and Authorization callback URL to the GitHub callback from step 4.
-3. Store its client ID and client secret as `githubClientId` and `githubClientSecret` in `git-pipeline/config`.
+3. Store its client ID and client secret as `githubClientId` and `githubClientSecret` in `release-stride/config`.
 4. Add developers' verified GitHub email addresses to `allowedEmails`. Admin addresses in `adminEmails` are admitted automatically. GitHub-only users do not gain access through `allowedGoogleDomain`.
 
 This OAuth App requests `read:user user:email`; it does not request repository write access. Use a separate OAuth App for localhost if you need local GitHub authentication with a different callback. Google sign-in alone is sufficient if your team uses Workspace.
@@ -119,7 +123,7 @@ This OAuth App requests `read:user user:email`; it does not request repository w
 Repository access is independent of which provider a user signs in with.
 
 1. In GitHub **Settings → Developer settings → GitHub Apps**, create an app. Use the deployed origin as its Homepage URL. You do not need user OAuth or a setup redirect for this repository integration.
-2. Enable **Active** webhooks. Set the Webhook URL to `https://YOUR_APP_ORIGIN/api/webhooks/github` (use your deployed hostname), keep SSL verification enabled, and set a strong random webhook secret. Store that exact value as `githubWebhookSecret` in the existing `git-pipeline/config` Secrets Manager JSON, preserving the other fields. New configuration secrets include a generated value; existing installations must add one. Do not use the OAuth client secret or App private key here. Configuration changes can take up to 60 seconds to refresh.
+2. Enable **Active** webhooks. Set the Webhook URL to `https://YOUR_APP_ORIGIN/api/webhooks/github` (use your deployed hostname), keep SSL verification enabled, and set a strong random webhook secret. Store that exact value as `githubWebhookSecret` in the existing `release-stride/config` Secrets Manager JSON, preserving the other fields. New configuration secrets include a generated value; existing installations must add one. Do not use the OAuth client secret or App private key here. Configuration changes can take up to 60 seconds to refresh.
 3. Set repository permissions: **Contents: Read and write**, **Pull requests: Read and write**, and **Administration: Read and write** (for repository collaborator invitations). Approve the updated permissions on each existing app installation before adding pipeline members. Under **Subscribe to events**, select **Push**, **Pull request**, and **Branch or tag deletion**. **Metadata: Read-only** is automatically included. Do not request organization administration or permission to bypass branch rules.
 4. If you intentionally need to promote changes to `.github/workflows`, additionally grant **Workflows: Read and write**. Without it, GitHub can reject those pushes; ordinary application changes need only the preceding permissions.
 5. Save the app and note its numeric **App ID**. Set `githubAppId` in Secrets Manager. This is not the client ID or installation ID.
@@ -174,7 +178,7 @@ Developers must have their own GitHub access to clone/push branches and resolve 
 ## 10. Update the app
 
 ```bash
-export AWS_PROFILE=git-pipeline
+export AWS_PROFILE=your-existing-profile
 export AWS_REGION=ap-southeast-2
 npm ci
 npm run typecheck
@@ -207,7 +211,7 @@ For queued/running jobs with a saved build ID, use **Reconcile worker** after Co
 If CodeBuild started but the start response was lost, or a PR was created before its number could be saved, find the execution in CodeBuild. Match its `PIPELINE_ID` and `PROMOTION_ID` environment overrides to the app's promotion. Inspect the remote promotion branch and PR, then use this recovery helper after the build is terminal:
 
 ```bash
-export AWS_PROFILE=git-pipeline
+export AWS_PROFILE=your-existing-profile
 export AWS_REGION=ap-southeast-2
 export TABLE_NAME='table-name-from-dist-outputs'
 export CONFIG_SECRET_ARN='secret-arn-from-secrets-manager'
@@ -225,7 +229,7 @@ There are no always-running app servers, database instances, load balancers, or 
 To remove the application infrastructure, inspect the stack/resources and then run:
 
 ```bash
-npx cdk destroy --profile git-pipeline
+npx cdk destroy
 ```
 
 **The DynamoDB table and frontend S3 bucket are retained deliberately.** The imported configuration secret and CDK bootstrap resources are also not deleted by this command. Retained resources can continue to cost money; inventory them and remove them separately only when you no longer need their contents. Git branches, PR history, GitHub App installations, OAuth clients, and downloaded PEM keys are outside the CDK stack and need separate cleanup if you retire the app.

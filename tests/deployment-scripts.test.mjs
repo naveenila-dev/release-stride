@@ -52,7 +52,46 @@ for (const name of ENVIRONMENT_NAMES) {
     assert.ok(grants[1].Resource.endsWith(`${environment.secretName}-??????`));
     assert.equal(grants[1].Action.includes('secretsmanager:CreateSecret'), false);
   });
+  test(`${name}: OIDC accepts repository segments and matching full environment subjects`, () => {
+    for (const repository of ['example/app', 'example@123/app@456']) {
+      const subject = `repo:${repository}:environment:${environment.githubEnvironment}`;
+      for (const input of [repository, subject]) {
+        const template = deploymentAccessTemplate(environment, { account: '123456789012', region: environment.region, repository: input });
+        const trust = template.Resources.GitHubDeployRole.Properties.AssumeRolePolicyDocument.Statement[0];
+        assert.deepEqual(trust.Condition, { StringEquals: {
+          'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
+          'token.actions.githubusercontent.com:sub': subject
+        } });
+      }
+    }
+    for (const other of ENVIRONMENT_NAMES.filter(other => other !== name)) {
+      const repository = `repo:example@123/app@456:environment:${getEnvironment(other).githubEnvironment}`;
+      assert.throws(() => deploymentAccessTemplate(environment, { repository }),
+        { message: `--oidc-repository subject must use environment:${environment.githubEnvironment} for ${name}.` });
+    }
+    if (environment.githubEnvironment !== name) {
+      assert.throws(() => deploymentAccessTemplate(environment, { repository: `repo:example/app:environment:${name}` }),
+        /subject must use environment:/);
+    }
+  });
 }
+
+test('QA OIDC trust accepts the complete immutable subject from workflow diagnostics', () => {
+  const repository = 'repo:naveenila-dev@355588435/release-stride@1504983540:environment:qa';
+  const template = deploymentAccessTemplate(getEnvironment('qa'), { account: '123456789012', region: 'ap-southeast-2', repository });
+  const trust = template.Resources.GitHubDeployRole.Properties.AssumeRolePolicyDocument.Statement[0];
+  assert.equal(trust.Condition.StringEquals['token.actions.githubusercontent.com:sub'], repository);
+});
+
+test('OIDC rejects malformed, wildcard, and custom subjects', () => {
+  for (const repository of [undefined, null, 123, '', ' ', 'example/app ', ' example/app',
+    'example@abc/app@456', 'example@123/app@', 'example/*', 'repo:example/*:environment:qa',
+    'repo:example/app:environment:*', 'repo:example/app', 'example/app:environment:qa',
+    'repo:example/app:ref:refs/heads/qa', 'repo:example/app:pull_request',
+    'repo:example/app:environment:qa:ref:refs/heads/qa', 'repo:repo:example/app:environment:qa']) {
+    assert.throws(() => deploymentAccessTemplate(getEnvironment('qa'), { repository }), /--oidc-repository/, String(repository));
+  }
+});
 test('local deploys enforce the branch and approval boundary', () => {
   const source = { ci: false, env: {}, head: sha, branch: 'dev', dirty: false };
   assert.doesNotThrow(() => validateDeploymentSource(getEnvironment('dev'), source));

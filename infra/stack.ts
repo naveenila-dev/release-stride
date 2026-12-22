@@ -1,7 +1,7 @@
 import * as cdk from 'aws-cdk-lib';
 import { Construct } from 'constructs';
 import * as path from 'node:path';
-import type { DeploymentEnvironment } from '../deployment/environments.mjs';
+import { DEFAULT_INSTALLATION, type DeploymentEnvironment } from '../deployment/environments.mjs';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as deployment from 'aws-cdk-lib/aws-s3-deployment';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
@@ -35,7 +35,7 @@ export class ReleaseStrideStack extends cdk.Stack {
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST, encryption: dynamodb.TableEncryption.AWS_MANAGED,
       pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true }, removalPolicy: cdk.RemovalPolicy.RETAIN
     });
-    const config = secrets.Secret.fromSecretNameV2(this, 'Config', environment?.secretName ?? 'git-pipeline/config');
+    const config = secrets.Secret.fromSecretNameV2(this, 'Config', environment?.secretName ?? DEFAULT_INSTALLATION.secretName);
     const workerSource = new assets.Asset(this, 'WorkerSource', { path: path.join(buildDirectory, 'worker') });
     const workerLogs = new logs.LogGroup(this, 'WorkerLogs', { retention: logs.RetentionDays.ONE_WEEK, removalPolicy: cdk.RemovalPolicy.DESTROY });
     const worker = new codebuild.Project(this, 'Worker', {

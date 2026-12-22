@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { SecretsManagerClient, GetSecretValueCommand, PutSecretValueCommand } from '@aws-sdk/client-secrets-manager';
-import { getEnvironment } from '../deployment/environments.mjs';
+import { DEFAULT_INSTALLATION, getEnvironment } from '../deployment/environments.mjs';
 
 export async function setGithubKey(args = process.argv.slice(2)) {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { environment: { type: 'string' } } });
@@ -13,7 +13,7 @@ export async function setGithubKey(args = process.argv.slice(2)) {
   }
   const key = await readFile(positionals[0], 'utf8');
   if (!key.includes('PRIVATE KEY-----')) throw new Error('Expected a PEM private key.');
-  const secretName = environment?.secretName ?? 'git-pipeline/config';
+  const secretName = environment?.secretName ?? DEFAULT_INSTALLATION.secretName;
   const client = new SecretsManagerClient({ region: process.env.AWS_REGION || environment?.region });
   const secret = await client.send(new GetSecretValueCommand({ SecretId: secretName }));
   if (!secret.SecretString) throw new Error(`Configuration secret ${secretName} must contain JSON text.`);

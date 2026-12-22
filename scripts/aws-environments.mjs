@@ -10,7 +10,22 @@ const usage = `Usage:
   AWS_PROFILE=<profile> AWS_ACCOUNT_ID=<12-digit-id> bash scripts/bootstrap-aws.sh <dev|qa|stage|prod> --repository owner/repo --admin-email you@example.com [--google-domain example.com] [--oidc-repository owner@OWNER_ID/repo@REPO_ID]
   AWS_PROFILE=<profile> AWS_ACCOUNT_ID=<12-digit-id> bash scripts/deploy.sh <dev|qa>
   bash scripts/deploy.sh <dev|qa|stage|prod> --ci   # Protected GitHub Actions job only
+--oidc-repository also accepts repo:owner@OWNER_ID/repo@REPO_ID:environment:<GitHub-environment> matching the selected target.
 AWS_REGION defaults to the selected environment's configured region.`;
+
+function deploymentOidcSubject(environment, repository) {
+  const subject = typeof repository === 'string' && /^repo:([^:]+):environment:([^:]+)$/.exec(repository);
+  if (subject) {
+    if (subject[2] !== environment.githubEnvironment) {
+      throw new Error(`--oidc-repository subject must use environment:${environment.githubEnvironment} for ${environment.name}.`);
+    }
+    repository = subject[1];
+  }
+  if (typeof repository !== 'string' || !/^[\w.-]+(?:@\d+)?\/[\w.-]+(?:@\d+)?$/.test(repository)) {
+    throw new Error(`Invalid --oidc-repository. Use owner/repo, owner@OWNER_ID/repo@REPO_ID, or repo:owner@OWNER_ID/repo@REPO_ID:environment:${environment.githubEnvironment}.`);
+  }
+  return `repo:${repository}:environment:${environment.githubEnvironment}`;
+}
 
 export function bootstrapArguments(environment, account, region) {
   return ['--no-install', 'cdk', 'bootstrap', `aws://${account}/${region}`,
@@ -64,7 +79,7 @@ export function deploymentAccessTemplate(environment, { account, region, reposit
               Action: 'sts:AssumeRoleWithWebIdentity',
               Condition: { StringEquals: {
                 'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
-                'token.actions.githubusercontent.com:sub': `repo:${repository}:environment:${environment.githubEnvironment}`
+                'token.actions.githubusercontent.com:sub': deploymentOidcSubject(environment, repository)
               } }
             }]
           },
@@ -85,11 +100,11 @@ export function deploymentAccessTemplate(environment, { account, region, reposit
 async function bootstrap(environment, values, identity) {
   if (!values.repository || !/^[\w.-]+\/[\w.-]+$/.test(values.repository)) throw new Error('--repository owner/repo is required.');
   if (!values['admin-email'] || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(values['admin-email'])) throw new Error('--admin-email is required.');
-  const repository = values['oidc-repository'] || values.repository;
-  if (!/^[\w.-]+(?:@\d+)?\/[\w.-]+(?:@\d+)?$/.test(repository)) throw new Error('Invalid --oidc-repository.');
+  const repository = values['oidc-repository'] ?? values.repository;
   const region = process.env.AWS_REGION;
   const partition = identity.Arn.split(':')[1];
   if (partition !== 'aws') throw new Error('This CloudFront application currently supports the AWS commercial partition.');
+  const template = deploymentAccessTemplate(environment, { account: identity.Account, region, repository, partition });
   const directory = resolve(root, '.local', 'deployment');
   await mkdir(directory, { recursive: true });
 
@@ -111,7 +126,7 @@ async function bootstrap(environment, values, identity) {
   }
 
   const path = resolve(directory, `${environment.name}-access.json`);
-  await writeFile(path, JSON.stringify(deploymentAccessTemplate(environment, { account: identity.Account, region, repository, partition }), null, 2));
+  await writeFile(path, JSON.stringify(template, null, 2));
   run('aws', ['cloudformation', 'deploy', '--stack-name', `ReleaseStride-${environment.name}-DeploymentAccess`, '--template-file', path, '--capabilities', 'CAPABILITY_NAMED_IAM', '--no-fail-on-empty-changeset']);
   const configure = ['scripts/configure.mjs', '--environment', environment.name, '--admin-email', values['admin-email']];
   if (values['google-domain']) configure.push('--google-domain', values['google-domain']);

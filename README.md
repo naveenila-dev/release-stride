@@ -78,26 +78,22 @@ New branches use an app-wide sequence: `work/000001`, `work/000002`, and so on. 
 
 This fits a small personal-account deployment without an always-on database, container service, load balancer, or NAT gateway. Storage, Secrets Manager, backups, logs, requests, and builds can still incur charges.
 
-## Deploy dev, QA, staging, and production
+## Install ReleaseStride in your AWS account
 
-Use the [four-environment setup guide](docs/aws-environments.md) for branch-specific AWS stacks, bootstrap/deployment scripts, GitHub Actions, and staging/production approvals. The existing single-stack deployment below remains available for older installations.
-
-## Deploy to your personal AWS account
-
-Use the complete [AWS deployment guide](docs/aws-deployment.md). The examples use an AWS CLI profile named **`git-pipeline`** and the **`ap-southeast-2`** region. Configure that profile for your account and choose your deployment region.
+To install ReleaseStride for your team, use the [AWS deployment guide](docs/aws-deployment.md). The default stack is **`ReleaseStride`** and its configuration secret is **`release-stride/config`**. Use your existing AWS profile for the intended account: replace `your-existing-profile` below with its local name. The profile name is independent of the installation's branding. The examples use **`ap-southeast-2`**; choose your deployment region.
 
 The order is: validate your profile → build/test → create configuration secret → bootstrap CDK → deploy → configure OAuth and the GitHub App → create your first pipeline.
 
 ```bash
-export AWS_PROFILE=git-pipeline
+export AWS_PROFILE=your-existing-profile
 export AWS_REGION=ap-southeast-2
-aws sts get-caller-identity --profile git-pipeline
+aws sts get-caller-identity
 npm ci
 npm run typecheck
 npm test
 npm run build
 npm run configure -- --admin-email you@company.com --google-domain company.com
-npx cdk bootstrap --profile git-pipeline
+npx cdk bootstrap
 npm run deploy
 ```
 
@@ -117,6 +113,8 @@ The dummy account number is for offline template validation only. Use your real 
 Tests cover pipeline-scoped delegation, admin grants, branding access, concurrent branch numbering, development discard, authorization, origin validation, deactivation, work item readiness, promotion grouping, owner conflict assignment, and actual Git cherry-pick isolation/conflicts in temporary repositories. Local HTTP checks can verify the demo API. Live OAuth and AWS/GitHub integration require your provider registrations and deployment.
 
 For real AWS-backed local development, copy `.env.example` to `.env`, set `DEMO_MODE=false`, supply deployed resource names, and register the localhost OAuth callbacks separately. Set `appUrl` only for the deployed site; local requests use `APP_URL` from `.env`.
+
+Maintainers developing and releasing ReleaseStride itself across `dev → qa → stage → main` can use the [four-environment development and release guide](docs/aws-environments.md). It covers separate AWS installations, GitHub Actions, and staging/production approvals for this repository.
 
 ## First-version boundaries
 

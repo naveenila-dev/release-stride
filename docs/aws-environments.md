@@ -1,6 +1,10 @@
-# Four AWS environments
+# ReleaseStride development and release environments
 
-This repository deploys four independent copies of ReleaseStride. Each has its own CloudFormation stack, DynamoDB table, S3 bucket, CloudFront URL, API, worker, configuration secret, and CDK bootstrap assets/roles.
+This guide is for contributors and maintainers developing, testing, and releasing the ReleaseStride codebase through `dev → qa → stage → main`.
+
+For a team installing ReleaseStride to manage its own repositories, follow the [product installation guide](aws-deployment.md). That guide sets up one instance of ReleaseStride, where you configure pipelines and stage branches for your connected repositories.
+
+The development and release workflow deploys four independent copies of ReleaseStride. Each has its own CloudFormation stack, DynamoDB table, S3 bucket, CloudFront URL, API, worker, configuration secret, and CDK bootstrap assets/roles. The branch mapping below belongs to the ReleaseStride source repository.
 
 | Branch | Script argument | GitHub environment | AWS stack | Deployment |
 | --- | --- | --- | --- | --- |
@@ -15,10 +19,10 @@ Mappings and default regions live in [deployment/environments.json](../deploymen
 
 Use Node.js 26+, npm, AWS CLI v2, and GitHub CLI. Run `npm ci` and `gh auth login`. The GitHub login needs repository administration and variable write access. AWS setup needs permissions to bootstrap CDK, create IAM/OIDC access, deploy CloudFormation, and create Secrets Manager configuration. Setup creates billable resources; building/testing alone does not.
 
-For each environment, select its intended profile and expected account. Replace the example account, email, and repository:
+For each environment, select an existing AWS profile for its intended account. Replace `your-existing-profile` with that local profile name, along with the example account, email, and repository. Profile names are independent of the ReleaseStride stack names:
 
 ```bash
-export AWS_PROFILE=git-pipeline
+export AWS_PROFILE=your-existing-profile
 export AWS_ACCOUNT_ID=123456789012
 export AWS_REGION=ap-southeast-2
 
@@ -32,7 +36,9 @@ Change `AWS_PROFILE`, `AWS_ACCOUNT_ID`, and `AWS_REGION` between commands when u
 
 Bootstrap creates a dedicated CDK toolkit stack and deployment role per environment. The GitHub OIDC provider is reused if present, otherwise created once per account. The role trusts exactly the repository and its GitHub environment. No AWS access keys are stored in GitHub. The provider is retained on stack deletion.
 
-GitHub repositories using immutable OIDC subjects need `--oidc-repository 'owner@OWNER_ID/repo@REPO_ID'` on each bootstrap command; check your repository's OIDC settings. Older default subjects use `owner/repo`. Custom OIDC subject templates are not supported by this helper. See [GitHub's OIDC subject reference](https://docs.github.com/en/actions/reference/security/oidc).
+GitHub repositories using immutable OIDC subjects need `--oidc-repository 'owner@OWNER_ID/repo@REPO_ID'` on each bootstrap command; check your repository's OIDC settings. Older default subjects use `owner/repo`. You can also supply the complete environment subject: for QA, `--oidc-repository 'owner@123/repo@456'` and `--oidc-repository 'repo:owner@123/repo@456:environment:qa'` produce the same trust policy. Replace the example IDs with the actual values from your workflow's OIDC metadata.
+
+A complete subject must match the selected GitHub environment: `development` for `dev`, `qa` for `qa`, `staging` for `stage`, and `production` for `prod`. Other subject formats, including custom OIDC subject templates, are not supported by this helper. See [GitHub's OIDC subject reference](https://docs.github.com/en/actions/reference/security/oidc).
 
 Configure GitHub environments from the generated `.local/deployment/<environment>.json` settings:
 
@@ -65,7 +71,7 @@ Merge the workflow and deployment files into each branch before relying on deplo
 
 After setup, a merge/push to each branch starts its deployment; staging and production wait for approval in Actions → Review deployments. Each deploy builds the application, deploys its stack, saves `dist/outputs/<environment>.json`, and updates only that environment's configuration `appUrl`. Deployment logs print its CloudFront URL and OAuth callback URLs.
 
-Complete the provider setup in [the AWS guide](aws-deployment.md#5-configure-google--google-workspace-sign-in) separately for each environment, using its secret name and callback URLs. Use separate GitHub OAuth Apps and GitHub Apps/webhook registrations per environment to isolate access and deliveries. Do not copy production sessions or database contents into lower environments.
+Complete the provider setup in [the product installation guide](aws-deployment.md#5-configure-google--google-workspace-sign-in) separately for each environment, using its secret name and callback URLs. Use separate GitHub OAuth Apps and GitHub Apps/webhook registrations per environment to isolate access and deliveries. Do not copy production sessions or database contents into lower environments.
 
 Helpers accept an explicit environment:
 
@@ -79,7 +85,7 @@ Local deployment is available for development and QA from a clean checkout of th
 
 ```bash
 git switch dev
-AWS_PROFILE=git-pipeline AWS_ACCOUNT_ID=123456789012 bash scripts/deploy.sh dev
+AWS_PROFILE=your-existing-profile AWS_ACCOUNT_ID=123456789012 bash scripts/deploy.sh dev
 ```
 
 Local deployments run checks and build first. Staging/production use the approved GitHub workflow. `--ci` is reserved for that workflow, which validates branch, commit, account, and approval configuration before deploying.
@@ -90,9 +96,9 @@ Local deployments run checks and build first. Staging/production use the approve
 
 If AWS returns `Not authorized to perform sts:AssumeRoleWithWebIdentity`, inspect the workflow's **Show OIDC identity metadata** step. It prints the subject/audience and selected role, never the token. Compare them with the role's IAM trust policy, including the provider account and environment name. For development the environment is `development`, not `dev`.
 
-Repositories using immutable subjects include numeric IDs in the repository segment. If the diagnostic subject is `repo:owner@123/repo@456:environment:development`, rerun the original development bootstrap command with `--oidc-repository 'owner@123/repo@456'` to update its deployment access stack. Use the actual values from the diagnostic. Do not broaden the trust with wildcards. Also confirm the GitHub environment's `AWS_DEPLOY_ROLE_ARN` points to that account's `ReleaseStride-dev-GitHubDeploy` role. Custom subject templates require a matching explicit IAM trust policy.
+Repositories using immutable subjects include numeric IDs in the repository segment. If the diagnostic subject is `repo:owner@123/repo@456:environment:development`, rerun the original development bootstrap command with `--oidc-repository 'owner@123/repo@456'` or the complete diagnostic subject to update its deployment access stack. Use the actual values from the diagnostic. If the helper reports an environment mismatch, check the selected bootstrap target and use the subject from a workflow for that environment. Do not broaden the trust with wildcards. Also confirm the GitHub environment's `AWS_DEPLOY_ROLE_ARN` points to that account's `ReleaseStride-dev-GitHubDeploy` role. Custom subject templates require a matching explicit IAM trust policy.
 
-The existing `npm run deploy` and CDK commands without environment context still target legacy `GitPipeline` / `git-pipeline/config`. The four new stacks do not migrate or overwrite that installation. Decide separately how to migrate existing users/data before retiring it.
+Standard product installations use `npm run deploy` and CDK commands without environment context, targeting `ReleaseStride` / `release-stride/config`. The four development and release stacks have separate resources and configuration. Maintain each installation independently.
 
 For manual template review, build and synthesize the selected environment:
 
