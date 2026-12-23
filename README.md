@@ -4,12 +4,13 @@ ReleaseStride is an open-source, self-hosted release management app for GitHub r
 
 Built for teams that manage releases across branches such as `integration → uat → staging → main`, ReleaseStride connects work items, pull requests, and release history in one place. GitHub continues to enforce pull request reviews, branch protection, and required checks.
 
-[Quick start](#run-the-working-local-demo) · [Sample video](docs/demos/release-stride-sample-natural-voice.mp4) · [Demo walkthrough](docs/demo-guide.md) · [AWS deployment guide](docs/aws-deployment.md) · [Architecture and workflow](docs/architecture.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT license](LICENSE)
+[Quick start](#run-the-working-local-demo) · [Sample video](docs/demos/release-stride-sample-natural-voice.mp4) · [Demo walkthrough](docs/demo-guide.md) · [AWS deployment guide](docs/aws-deployment.md) · [First release checklist](docs/first-release.md) · [Architecture and workflow](docs/architecture.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT license](LICENSE)
 
 ReleaseStride is developed as MIT open-source software. Current priorities are easier installation, repeatable demo scenarios, reliable release operations, and feedback from the first teams using it. See the [roadmap](ROADMAP.md) for planned work, including additional Git providers and optional managed hosting/support.
 
 ## Features
 
+- **First-run checklist:** Administrators can follow provider configuration and a selected pipeline through the first reviewed promotion, with a disposable example and minimal CI workflow.
 - **GitHub release pipelines:** Configure multiple repositories with 2–8 ordered branch stages and automatically create missing stage branches.
 - **Work item tracking:** Create features, bug fixes, and tasks with an owner, reference key, and automatically numbered development branch.
 - **Selected change promotion:** Promote individual work items or groups using Git cherry-picks and GitHub pull requests.
@@ -102,7 +103,7 @@ npm run install:aws -- --apply --admin-email you@company.com
 
 The first command checks prerequisites, account/region, configuration, bootstrap state, and callback origins without changing AWS resources. Review its target before using `--apply`, which checks and builds the app, creates missing configuration, bootstraps CDK, and deploys. Existing configuration is preserved on retries. Deployment creates chargeable AWS resources; cleanup retains data and configuration. See the [guided installation](docs/aws-deployment.md#guided-installation-recommended) for permissions, costs, cleanup, and manual alternatives.
 
-After deployment, follow steps 5–8 of the guide to configure sign-in and GitHub repository access using the printed callback URLs, then create your first pipeline.
+After deployment, follow steps 5–8 of the guide to configure sign-in and GitHub repository access using the printed callback URLs. Open **First-run checklist** as administrator and follow the [first release walkthrough](docs/first-release.md), including its disposable example repository and minimal CI workflow. The checklist reads configuration and stored progress; provider registration and webhook delivery still require manual verification.
 
 ## Development and checks
 

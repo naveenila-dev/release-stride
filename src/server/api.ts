@@ -1,4 +1,5 @@
 import { reconcileGithub } from './reconciliation.js';
+import { onboarding } from './onboarding.js';
 import { queuePromotion, recordPromotion } from './promotions.js';
 import { advanceItems } from './advance.js';
 import { demoReadiness, pullRequestReadiness } from './readiness.js';
@@ -52,6 +53,12 @@ async function handle(request: Request): Promise<Response> {
   if (method !== 'GET') checkOrigin(request);
   const user = await currentUser(request);
   if (path === '/api/me') return json({ user, demo });
+  if (path === '/api/onboarding' && method === 'GET') {
+    requireAdmin(user);
+    const pipelineId = new URL(request.url).searchParams.get('pipelineId');
+    const selected = pipelineId ? await must<Pipeline>('ORG', `PIPELINE#${pipelineId}`) : null;
+    return json(onboarding(await config(), selected ? await board(selected) : null, process.env.APP_URL!, demo));
+  }
   if (path === '/api/demo-scenario') {
     if (!demo) throw new AppError(404, 'Route not found.');
     if (method === 'GET') return json({ scenario: currentDemoScenario() });

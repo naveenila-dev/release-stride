@@ -200,3 +200,11 @@ main{margin:0;width:100%;min-width:0}
 .demo-scenario-actions .button{font-size:13px;padding:7px 10px}
 .demo-controls [role=alert]{color:#a13a30}
 @media(max-width:760px){.demo-banner{flex-wrap:wrap}.demo-controls{padding:12px 18px}.demo-scenario-actions select{width:100%}}
+
+.onboarding{line-height:1.7;font-size:14px}
+.onboarding>p,.onboarding h3{margin:12px 0}
+.onboarding-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:16px 0}
+.onboarding-actions a{color:var(--blue);text-decoration:underline}
+.onboarding-steps{padding-left:24px}.onboarding-steps>li{padding:10px 0;border-bottom:1px solid var(--line)}
+.onboarding-steps h3{font-size:15px}.onboarding-steps p{margin:8px 0}.onboarding dd{margin:0 0 10px;overflow-wrap:anywhere}.onboarding li{margin-bottom:8px}
+.heading-actions{flex-wrap:wrap}

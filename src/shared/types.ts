@@ -40,3 +40,9 @@ export type PromotionReadiness = {
   checks: { name: string; state: 'passed' | 'failed' | 'pending' | 'unknown'; detail: string; url: string | null }[];
   checksTruncated: boolean;
 };
+export type OnboardingStep = { id: string; title: string; complete: boolean; detail: string; effect: string };
+export type Onboarding = {
+  simulated: boolean; checkedAt: string; pipeline: { id: string; name: string; active: boolean } | null;
+  steps: OnboardingStep[]; manualChecks: string[];
+  callbacks: { google: string; github: string; webhook: string };
+};
