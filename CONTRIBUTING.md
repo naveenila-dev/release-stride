@@ -46,24 +46,27 @@ The [architecture guide](docs/architecture.md) explains the data model and promo
 
 ## Verify the change
 
-For application code, run:
+Run the same credential-free checks used for every pull request:
+
+```bash
+npm run check
+```
+
+This runs type checking, application and real-Git workflow tests, deployment-script tests, production builds, and offline CDK synthesis for the standard installation and all four named environments. It stops on the first failure. No AWS credentials or provider registrations are required.
+
+For a focused check while developing, the individual commands remain available:
 
 ```bash
 npm run typecheck
 npm test
-npm run build
-```
-
-For deployment scripts or infrastructure changes, also run:
-
-```bash
 npm run test:deployment
-CDK_DEFAULT_ACCOUNT=111111111111 CDK_DEFAULT_REGION=ap-southeast-2 npm run synth -- --no-lookups --quiet
+npm run build
+npm run synth:offline
 ```
 
-Deployment tests include guided-installer checks with simulated CLI responses; they do not create AWS resources or need credentials.
+Deployment tests include guided-installer checks with simulated CLI responses. `synth:offline` requires the production build assets, uses a dummy account, disables context lookups, and ignores inherited AWS credentials/profiles and CDK environment variables. Templates are written to `dist/cdk-standard`, `dist/cdk-dev`, `dist/cdk-qa`, `dist/cdk-stage`, and `dist/cdk-prod`. These checks do not create AWS resources.
 
-The dummy account is for offline synthesis. Synthesis is not a deployment or proof that a live integration works. Changes affecting all named environments should also be checked against the four templates described in the [environment guide](docs/aws-environments.md).
+The **Contributor checks** workflow runs on all pull requests, including forks, with read-only repository permission and no deployment environment, AWS role, or deployment secrets. The separate **AWS environments** workflow reruns the same checks on pushes to release branches before its deployment job can request environment access. Keep the **Checks** status required in branch protection. Live GitHub/AWS verification remains separate; synthesis is not proof that a live integration works. See the [environment guide](docs/aws-environments.md) for deployment and approval requirements.
 
 For documentation-only changes, check the instructions, commands and relative links you changed; application tests are generally unnecessary. Report the checks you actually ran and any live integration or browser checks still needed. Do not describe a simulated demo as a live GitHub/AWS test.
 

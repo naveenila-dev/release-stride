@@ -109,13 +109,10 @@ After deployment, follow steps 5–8 of the guide to configure sign-in and GitHu
 ## Development and checks
 
 ```bash
-npm run typecheck
-npm test
-npm run build
-CDK_DEFAULT_ACCOUNT=111111111111 CDK_DEFAULT_REGION=us-east-1 npm run synth -- --no-lookups --quiet
+npm run check
 ```
 
-The dummy account number is for offline template validation only. Use your real profile for deployment.
+This runs type checking, application and deployment-script tests, production builds, and offline template validation for the standard installation and four named environments. Every pull request runs the same checks without AWS credentials or deployment secrets. Offline synthesis uses a dummy account and ignores inherited AWS access. See [Contributing](CONTRIBUTING.md#verify-the-change) for individual commands; live deployment and provider verification remain separate.
 
 Tests cover pipeline-scoped delegation, admin grants, branding access, concurrent branch numbering, development discard, authorization, origin validation, deactivation, work item readiness, promotion grouping, owner conflict assignment, and actual Git cherry-pick isolation/conflicts in temporary repositories. Local HTTP checks can verify the demo API. Live OAuth and AWS/GitHub integration require your provider registrations and deployment.
 

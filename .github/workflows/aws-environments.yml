@@ -1,8 +1,6 @@
 name: AWS environments
 
 on:
-  pull_request:
-    branches: [dev, qa, stage, main]
   push:
     branches: [dev, qa, stage, main]
 
@@ -31,18 +29,7 @@ jobs:
           node-version: '26'
           cache: npm
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run test:deployment
-      - run: npm run build
-      - name: Validate all four CloudFormation templates offline
-        env:
-          CDK_DEFAULT_ACCOUNT: '111111111111'
-          CDK_DEFAULT_REGION: ap-southeast-2
-        run: |
-          for environment in dev qa stage prod; do
-            npx cdk synth --context "environment=$environment" --output "dist/cdk-$environment" --no-lookups --quiet
-          done
+      - run: npm run check
       - name: Select the branch's deployment target
         id: target
         if: github.event_name == 'push'
