@@ -109,6 +109,8 @@ The first command checks prerequisites, account/region, configuration, bootstrap
 
 After deployment, follow steps 5–8 of the guide to configure sign-in and GitHub repository access using the printed callback URLs. Open **First-run checklist** as administrator and follow the [first release walkthrough](docs/first-release.md), including its disposable example repository and minimal CI workflow. The checklist reads configuration and stored progress; provider registration and webhook delivery still require manual verification.
 
+For a new repository GitHub App, run `npm run register:github -- --organization YOUR_ORG` to preview the target and permissions, then add `--apply` to review creation in GitHub and store the generated credentials directly in Secrets Manager. Omit `--organization` for personal repositories. The helper preserves sign-in configuration and refuses to replace existing App credentials. Installing the App on selected repositories and verifying webhooks remain manual. See [guided GitHub App registration](docs/aws-deployment.md#guided-github-app-registration) for AWS permissions, local-browser requirements and recovery.
+
 The checklist also shows per-provider sign-in credential diagnostics, callback-origin checks, and recovery guidance for verified-email admission. Incomplete providers are omitted from sign-in; one complete provider is sufficient. These read-only checks do not validate credentials with Google or GitHub. See [setup diagnostics and lockout recovery](docs/aws-deployment.md#8-prepare-a-repository-and-create-a-pipeline).
 
 ## Development and checks

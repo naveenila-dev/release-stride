@@ -25,6 +25,7 @@
     "deploy:env": "bash scripts/deploy.sh",
     "bootstrap:env": "bash scripts/bootstrap-aws.sh",
     "setup:github": "node scripts/setup-github-environments.mjs",
+    "register:github": "node scripts/register-github-app.mjs",
     "test:deployment": "node --test tests/*.test.mjs",
     "install:aws": "node scripts/install.mjs"
   },

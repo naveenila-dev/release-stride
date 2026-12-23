@@ -148,6 +148,35 @@ This OAuth App requests `read:user user:email`; it does not request repository w
 
 Repository access is independent of which provider a user signs in with.
 
+### Guided GitHub App registration
+
+For a new installation, the registration helper prepares the repository permissions, event subscriptions and webhook URL using [GitHub's App manifest flow](https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest). Deploy first so the configuration secret contains the deployed `appUrl`. Use the AWS profile and region for that installation:
+
+```bash
+export AWS_PROFILE=your-existing-profile
+export AWS_REGION=ap-southeast-2
+npm run register:github -- --organization YOUR_ORG
+npm run register:github -- --apply --organization YOUR_ORG
+```
+
+Omit `--organization` for repositories owned by your personal GitHub account. The helper creates a **private** App; register it under the organization that owns your organization repositories. Maintainers can add `--environment dev|qa|stage|prod` to target the corresponding configuration secret; `AWS_REGION` overrides that environment's default region.
+
+The first command reads configuration and prints the actual secret ARN/account, region, deployed origin, intended App owner and requested permissions. Review these before running `--apply`. Existing App IDs or private keys, including incomplete pairs, block registration so the helper cannot replace an existing integration. An initial generated webhook secret alone does not block registration; GitHub's generated webhook secret replaces it when credentials are saved.
+
+With `--apply`, open the printed `http://127.0.0.1:PORT/register/...` link in a browser **on the computer running the command**. Keep the command running. The page submits the manifest to GitHub; review its name and create the App under the intended account. Choose a unique App name if GitHub requests one. The temporary local listener receives the callback, validates its state, and closes after one accepted callback or a ten-minute timeout. Remote shells and headless runners should use the manual procedure below. Cancel with Ctrl+C.
+
+The helper saves `githubAppId`, `githubPrivateKey` and `githubWebhookSecret` directly to Secrets Manager. It does not print credentials, download a key file, or change Google/GitHub sign-in credentials. It requests the permissions listed in the manual procedure, excluding optional Workflows write permission. Repository access remains separate from app sign-in; configure at least one sign-in provider in steps 5–6.
+
+Your AWS operator needs `secretsmanager:GetSecretValue`, `secretsmanager:PutSecretValue` and `secretsmanager:UpdateSecretVersionStage` on the selected secret, plus the applicable KMS permissions if it uses a customer-managed key. No additional application runtime IAM permissions are needed. Credential storage preserves unrelated JSON fields and uses a conditional [version-stage switch](https://docs.aws.amazon.com/secretsmanager/latest/apireference/API_UpdateSecretVersionStage.html) to refuse overwriting a concurrent configuration update. Avoid editing configuration while registration runs.
+
+After the terminal confirms storage, follow its GitHub installation link, select only the required repositories, and record the installation ID from the installation settings URL. Allow up to 60 seconds for the application configuration cache to refresh. Continue with step 8, then check **Pipeline details → Check GitHub integration** and **Recent deliveries** as described below. Registration does not install the App, test delivery, change repository merge settings, or bypass reviews and branch protections.
+
+If registration or storage fails, inspect the owner account's GitHub App settings before rerunning; creation may already have succeeded. For an existing App, finish the manual procedure with its App ID, a newly generated key and a webhook secret set identically in GitHub and Secrets Manager. If storage reached the staging step, a `registration-...` labeled secret version retains the generated credentials for recovery. An AWS operator can inspect that version privately and copy only the three GitHub App fields into the current configuration, preserving newer edits; do not promote the whole older version over those edits. Remove the temporary label after recovery. If `AWSCURRENT` switched but its response was lost, inspect the current configuration and App before changing anything. A cleanup-only warning means storage succeeded and only the temporary version label needs removal. Never paste secret versions into issue reports or logs.
+
+### Manual GitHub App registration
+
+Use this procedure for existing Apps, remote/headless setup, or recovery.
+
 1. In GitHub **Settings → Developer settings → GitHub Apps**, create an app. Use the deployed origin as its Homepage URL. You do not need user OAuth or a setup redirect for this repository integration.
 2. Enable **Active** webhooks. Set the Webhook URL to `https://YOUR_APP_ORIGIN/api/webhooks/github` (use your deployed hostname), keep SSL verification enabled, and set a strong random webhook secret. Store that exact value as `githubWebhookSecret` in the existing `release-stride/config` Secrets Manager JSON, preserving the other fields. New configuration secrets include a generated value; existing installations must add one. Do not use the OAuth client secret or App private key here. Configuration changes can take up to 60 seconds to refresh.
 3. Set repository permissions: **Contents: Read and write**, **Pull requests: Read and write**, and **Administration: Read and write** (for repository collaborator invitations), **Checks: Read-only**, and **Commit statuses: Read-only** (for promotion readiness diagnostics). Approve the updated permissions on each existing app installation before adding pipeline members or viewing live readiness diagnostics. For deployment tracking, also grant **Deployments: Read-only** and **Actions: Read-only** and approve them on existing installations; promotions still work without these two diagnostic permissions. Under **Subscribe to events**, select **Push**, **Pull request**, and **Branch or tag deletion**. **Metadata: Read-only** is automatically included. Do not request organization administration or permission to bypass branch rules.
