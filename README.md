@@ -16,6 +16,7 @@ ReleaseStride is developed as MIT open-source software. Current priorities are e
 - **Selected change promotion:** Promote individual work items or groups using Git cherry-picks and GitHub pull requests.
 - **Conflict resolution:** Assign promotion conflicts to the affected developer and review the resulting resolution pull request.
 - **Pipeline permissions:** Give administrators, pipeline release managers, and developers access appropriate to their responsibilities.
+- **Worker recovery:** Release managers can inspect lock ownership, worker progress/status, and CloudWatch log links; cancellation verifies worker termination before releasing the matching lock.
 - **GitHub reconciliation:** Track external squash merges and surface closed pull requests, missing branches, and unexpected branch movement.
 - **Self-hosted on AWS:** Deploy the React and TypeScript app using AWS CDK, CloudFront, S3, Lambda, DynamoDB, and on-demand CodeBuild workers.
 

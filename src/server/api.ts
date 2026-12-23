@@ -5,7 +5,7 @@ import { advanceItems } from './advance.js';
 import { demoReadiness, pullRequestReadiness } from './readiness.js';
 import { githubWebhook } from './webhook.js';
 import { randomUUID } from 'node:crypto';
-import { CodeBuildClient, BatchGetBuildsCommand } from '@aws-sdk/client-codebuild';
+import { stoppedWorker, workerRecovery } from './worker-recovery.js';
 import { z, ZodError } from 'zod';
 import { authRoute, currentUser } from './auth.js';
 import { config, demo } from './config.js';
@@ -13,9 +13,8 @@ import { seed, resetDemo, currentDemoScenario } from './demo.js';
 import { demoScenarios } from '../shared/demo.js';
 import { AppError, branchFor, itemSchema, pipelineSchema, requireActive, requireAdmin, requireMember, requireReleaseManager, validateSelection } from './domain.js';
 import { listRepositoryCollaborators, lookupGithubMember, ensureRepositoryCollaborator, closeDevelopmentPullRequests, createBranch, installation, mergePullRequest, repoArgs, prepareRepository } from './github.js';
-import { get, list, lock, nextWorkItemNumber, save, unlock, writeAll } from './store.js';
+import { get, list, lock, lockOwner, nextWorkItemNumber, save, unlock, writeAll } from './store.js';
 import type { Activity, GithubState, Board, ConflictRequest, Pipeline, Promotion, RegisteredUser, Organization, User, WorkItem } from '../shared/types.js';
-const builds = new CodeBuildClient({});
 const now = () => new Date().toISOString();
 const json = (value: unknown, status = 200) => Response.json(value, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 const body = async (req: Request) => {
@@ -104,6 +103,10 @@ async function handle(request: Request): Promise<Response> {
   const pipeline = await must<Pipeline>('ORG', `PIPELINE#${match[1]}`), pk = `P#${pipeline.id}`, tail = match[2];
   requireMember(user, pipeline);
   if (!tail && method === 'GET') return json(await board(pipeline));
+  if (tail === '/worker-recovery' && method === 'GET') {
+    requireReleaseManager(user, pipeline);
+    return json(await workerRecovery(pipeline));
+  }
   const readinessMatch = tail.match(/^\/(items|promotions)\/([^/]+)\/readiness$/);
   if (readinessMatch && method === 'GET') {
     let prNumber: number | undefined, base: string, head: string;
@@ -275,19 +278,22 @@ async function handle(request: Request): Promise<Response> {
     if (action === 'reconcile') {
       if (!['running', 'queued'].includes(job.status)) throw new AppError(409, 'Only queued or running jobs need worker reconciliation.');
       if (!job.buildId) throw new AppError(409, 'Build ID unavailable. Find the build by PIPELINE_ID/PROMOTION_ID in CodeBuild. See the recovery instructions before releasing the lock.');
-      const result = await builds.send(new BatchGetBuildsCommand({ ids: [job.buildId] }));
-      const status = result.builds?.[0]?.buildStatus;
-      if (!status || ['IN_PROGRESS', 'SUCCEEDED'].includes(status)) throw new AppError(409, 'Worker is still running, or succeeded without a terminal app state. Inspect CodeBuild logs before manual recovery.');
+      if (await lockOwner(pk) !== job.id) throw new AppError(409, 'Promotion lock changed. Refresh and retry.');
+      const state = await stoppedWorker(job);
+      const status = state.state;
+      if (!['FAILED', 'FAULT', 'STOPPED', 'TIMED_OUT'].includes(status)) throw new AppError(409, 'Worker succeeded without a terminal app state. Inspect Worker recovery and use the recovery helper before continuing.');
       await save(pk, `PROMO#${job.id}`, { ...job, status: 'failed', error: `Worker ended: ${status}. Inspect CodeBuild logs.`, version: job.version + 1 }, job.version);
       return json({ ok: true });
     }
     if (action === 'cancel') {
       if (!['conflict', 'awaiting_merge', 'failed'].includes(job.status)) throw new AppError(409, 'Wait for the worker to finish or reconcile it first.');
+      if (await lockOwner(pk) !== job.id) throw new AppError(409, 'Promotion lock changed. Refresh and retry.');
+      await stoppedWorker(job);
       if (!demo) {
         const gh = await installation(pipeline), repo = repoArgs(pipeline);
         // Discover a PR even when a worker crashed between creating it and saving its number.
-        const prs = await gh.pulls.list({ ...repo, state: 'all', head: `${repo.owner}:${job.branch}`, base: pipeline.stages[job.targetIndex].branch });
-        for (const summary of prs.data) {
+        const prs = await gh.paginate(gh.pulls.list, { ...repo, state: 'all', head: `${repo.owner}:${job.branch}`, base: pipeline.stages[job.targetIndex].branch, per_page: 100 });
+        for (const summary of prs) {
           const { data: pr } = await gh.pulls.get({ ...repo, pull_number: summary.number });
           if (pr.merged) throw new AppError(409, 'This PR was merged. Reconcile its saved PR number/status and complete the promotion; see the recovery guide.');
           if (pr.state === 'open') {
@@ -298,8 +304,8 @@ async function handle(request: Request): Promise<Response> {
         }
       }
       const requests = (await list<ConflictRequest>(pk, 'REQUEST#')).filter(r => r.promotionId === job.id && r.status === 'open');
-      await writeAll([{ pk, sk: `PROMO#${job.id}`, entity: { ...job, status: 'failed', error: 'Canceled by administrator.', version: job.version + 1 }, expected: job.version }, ...requests.map(r => ({ pk, sk: `REQUEST#${r.id}`, entity: { ...r, status: 'resolved' as const, version: r.version + 1 }, expected: r.version }))]);
-      await unlock(pk, job.id); await activity(pipeline.id, user.email, 'Canceled promotion.'); return json({ ok: true });
+      await writeAll([{ pk, sk: `PROMO#${job.id}`, entity: { ...job, status: 'failed', error: 'Canceled by administrator.', version: job.version + 1 }, expected: job.version }, ...requests.map(r => ({ pk, sk: `REQUEST#${r.id}`, entity: { ...r, status: 'resolved' as const, version: r.version + 1 }, expected: r.version }))], { pk, owner: job.id });
+      await activity(pipeline.id, user.email, 'Canceled promotion.'); return json({ ok: true });
     }
   }
   throw new AppError(404, 'Route not found.');

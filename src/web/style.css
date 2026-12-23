@@ -208,3 +208,5 @@ main{margin:0;width:100%;min-width:0}
 .onboarding-steps{padding-left:24px}.onboarding-steps>li{padding:10px 0;border-bottom:1px solid var(--line)}
 .onboarding-steps h3{font-size:15px}.onboarding-steps p{margin:8px 0}.onboarding dd{margin:0 0 10px;overflow-wrap:anywhere}.onboarding li{margin-bottom:8px}
 .heading-actions{flex-wrap:wrap}
+
+.worker-recovery{line-height:1.7;font-size:14px}.worker-recovery p{margin:12px 0}.worker-recovery dl{margin:16px 0}.worker-recovery dt{font-weight:600}.worker-recovery dd{margin:0 0 10px;overflow-wrap:anywhere}.worker-recovery a{color:var(--blue);text-decoration:underline}.worker-recovery li{margin-bottom:10px}

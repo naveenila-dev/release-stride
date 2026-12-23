@@ -18,6 +18,7 @@ export type Promotion = {
   id: string; pipelineId: string; itemIds: string[]; targetIndex: number;
   status: 'queued' | 'running' | 'awaiting_merge' | 'conflict' | 'completed' | 'failed';
   requestedBy: string; branch: string; createdAt: string; version: number;
+  lastProgressAt?: string; progress?: string;
   baseSha?: string; headSha?: string; prNumber?: number; prUrl?: string; buildId?: string;
   itemCommits?: Record<string, string>; error?: string; conflictFiles?: string[];
   conflictItemId?: string; remainingShas?: string[]; resolutionRequested?: boolean;
@@ -45,4 +46,11 @@ export type Onboarding = {
   simulated: boolean; checkedAt: string; pipeline: { id: string; name: string; active: boolean } | null;
   steps: OnboardingStep[]; manualChecks: string[];
   callbacks: { google: string; github: string; webhook: string };
+};
+
+export type WorkerRecovery = {
+  simulated: boolean; checkedAt: string; lockOwner: string | null;
+  promotion: { id: string; status: Promotion['status']; requestedBy: string; createdAt: string; lastProgressAt?: string; progress?: string } | null;
+  worker: { state: string; phase?: string; terminal: boolean; buildId?: string; startedAt?: string; endedAt?: string; logsUrl?: string; lastUpdateAt?: string };
+  canReconcile: boolean; canCancel: boolean; guidance: string[];
 };

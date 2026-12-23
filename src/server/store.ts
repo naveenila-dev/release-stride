@@ -77,3 +77,8 @@ export function replaceDemoState(writes: Write[], workItemCount: number, promoti
   memory.clear();
   for (const [id, value] of replacement) memory.set(id, value);
 }
+
+export async function lockOwner(pk: string): Promise<string | undefined> {
+  const record = demo ? memory.get(key(pk, 'LOCK')) : (await client.send(new GetCommand({ TableName: table(), Key: { pk, sk: 'LOCK' }, ConsistentRead: true }))).Item;
+  return typeof record?.owner === 'string' ? record.owner : undefined;
+}
