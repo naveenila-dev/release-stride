@@ -192,3 +192,11 @@ main{margin:0;width:100%;min-width:0}
 .work-item-help-content[hidden]{display:none}
 .work-item-help-content strong{color:#26334a;font-size:14px}
 .work-item-help-content p{margin:8px 0 0}
+
+.demo-controls{background:#f4f7ff;border-bottom:1px solid #dee8fb;padding:12px 16px;color:#395787;font-size:13px;line-height:1.6}
+.demo-scenario-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.demo-scenario-actions label{font-weight:600}
+.demo-scenario-actions select{width:auto;max-width:100%;padding:7px 10px}
+.demo-scenario-actions .button{font-size:13px;padding:7px 10px}
+.demo-controls [role=alert]{color:#a13a30}
+@media(max-width:760px){.demo-banner{flex-wrap:wrap}.demo-controls{padding:12px 18px}.demo-scenario-actions select{width:100%}}

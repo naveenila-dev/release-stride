@@ -8,7 +8,8 @@ import { CodeBuildClient, BatchGetBuildsCommand } from '@aws-sdk/client-codebuil
 import { z, ZodError } from 'zod';
 import { authRoute, currentUser } from './auth.js';
 import { config, demo } from './config.js';
-import { seed } from './demo.js';
+import { seed, resetDemo, currentDemoScenario } from './demo.js';
+import { demoScenarios } from '../shared/demo.js';
 import { AppError, branchFor, itemSchema, pipelineSchema, requireActive, requireAdmin, requireMember, requireReleaseManager, validateSelection } from './domain.js';
 import { listRepositoryCollaborators, lookupGithubMember, ensureRepositoryCollaborator, closeDevelopmentPullRequests, createBranch, installation, mergePullRequest, repoArgs, prepareRepository } from './github.js';
 import { get, list, lock, nextWorkItemNumber, save, unlock, writeAll } from './store.js';
@@ -51,6 +52,17 @@ async function handle(request: Request): Promise<Response> {
   if (method !== 'GET') checkOrigin(request);
   const user = await currentUser(request);
   if (path === '/api/me') return json({ user, demo });
+  if (path === '/api/demo-scenario') {
+    if (!demo) throw new AppError(404, 'Route not found.');
+    if (method === 'GET') return json({ scenario: currentDemoScenario() });
+    if (method === 'POST') {
+      requireAdmin(user);
+      const { scenario } = z.object({ scenario: z.enum(demoScenarios.map(value => value.id)) }).parse(await body(request));
+      resetDemo(scenario);
+      return json({ scenario, simulated: true });
+    }
+    throw new AppError(404, 'Route not found.');
+  }
   if (path === '/api/organization' && method === 'GET') return json(await get<Organization>('ORG', 'SETTINGS') ?? { name: 'ReleaseStride', logoUrl: '', version: 0 });
   if (path === '/api/organization' && method === 'POST') {
     requireAdmin(user);
@@ -289,7 +301,7 @@ export function checkOrigin(request: Request) {
   if (request.headers.get('origin') !== new URL(process.env.APP_URL!).origin) throw new AppError(403, 'Request origin is not allowed.');
   if (!request.headers.get('content-type')?.startsWith('application/json')) throw new AppError(415, 'Use application/json.');
 }
-export async function api(request: Request) {
+async function respond(request: Request) {
   try { return await handle(request); }
   catch (e: any) {
     if (e instanceof AppError) return json({ error: e.message }, e.status);
@@ -297,4 +309,14 @@ export async function api(request: Request) {
     console.error('Request failed', { type: e.name, status: e.status });
     return json({ error: 'The operation failed. Check the application logs and GitHub App permissions.' }, 500);
   }
+}
+
+// A reset must not race a suspended local mutation or return a partially reset board.
+// Production requests retain their normal concurrency and durable locking.
+let demoRequests: Promise<unknown> = Promise.resolve();
+export function api(request: Request): Promise<Response> {
+  if (!demo) return respond(request);
+  const result = demoRequests.then(() => respond(request));
+  demoRequests = result.catch(() => {});
+  return result;
 }

@@ -38,9 +38,9 @@ npm ci
 npm run dev
 ```
 
-Open **http://localhost:5173**. The demo starts as an administrator. Use **View as developer** to switch roles. Demo state is in memory and resets when the API restarts. GitHub and AWS operations are simulated only in this local mode; the AWS Lambda entry point cannot enable demo authentication.
+Open **http://localhost:5173**. The demo starts as an administrator. Use **View as developer** to switch roles. Demo state is in memory. Administrators can load/reset scenarios from the demo controls; restarting the API restores the overview. GitHub and AWS operations are simulated only in this local mode; the AWS Lambda entry point cannot enable demo authentication.
 
-A fresh checkout needs no AWS account, GitHub credentials, or sign-in setup to try the demo. Watch the [narrated sample video](docs/demos/release-stride-sample-natural-voice.mp4), or follow the [demo guide](docs/demo-guide.md) for the available scenario, reset instructions, and video storyboard. Additional conflict scenarios are planned; the current demo does not simulate conflict creation. The [recording notes](docs/demos/README.md) include its transcript, captions, and chapters.
+A fresh checkout needs no AWS account, GitHub credentials, or sign-in setup to try the demo. Watch the [narrated sample video](docs/demos/release-stride-sample-natural-voice.mp4), or follow the [demo guide](docs/demo-guide.md) for the available scenario, reset instructions, and video storyboard. Resettable scenarios demonstrate selecting two items while holding another back, inseparable squash groups, and a conflict assigned to its developer owner. Conflict resolution is simulated through the existing controls; no real Git commands are needed. The [recording notes](docs/demos/README.md) include its transcript, captions, and chapters.
 
 If another session uses the default ports, stop it in its terminal or choose free ports with `API_PORT=3002 APP_URL=http://localhost:5174 npm run dev`. See [port troubleshooting](docs/demo-guide.md#if-a-port-is-already-in-use).
 
