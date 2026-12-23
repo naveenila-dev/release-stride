@@ -1,6 +1,6 @@
 # ReleaseStride demo guide
 
-Use this guide to try the current local demo and prepare a short product walkthrough. The local demo works today. A recorded video, reset button, and deterministic conflict scenarios are [planned](../ROADMAP.md#first-milestone-installation-demo-and-first-users).
+Use this guide to try the current local demo and prepare a short product walkthrough. Watch the [narrated sample recording](demos/release-stride-sample-narrated.mp4) or read its [chapters and recording notes](demos/README.md). The voiceover explains the workflow in plain English; a [spoken transcript](demos/release-stride-narration.md) is also available. A reset button and deterministic conflict scenarios are [planned](../ROADMAP.md#first-milestone-installation-demo-and-first-users).
 
 ## Start the current demo
 
@@ -20,6 +20,18 @@ DEMO_MODE=true npm run dev
 ```
 
 Stop the development process and start it again to reset the API data. A browser refresh alone does not reset it. Use **View as developer** or **View as admin** in the banner to switch roles. If your browser remembers the developer role, switch back to admin before the walkthrough.
+
+### If a port is already in use
+
+The default frontend is **http://localhost:5173**, and its local API uses **127.0.0.1:3001**. An earlier development session may still be running: open the frontend URL, or stop that session with **Ctrl+C** in its terminal before starting again.
+
+To run a separate session, choose free ports for both servers. In a POSIX shell:
+
+```bash
+API_PORT=3002 APP_URL=http://localhost:5174 npm run dev
+```
+
+Open **http://localhost:5174** for that session. The launcher sets the frontend port and API proxy consistently; it leaves existing processes untouched. Stop it with **Ctrl+C** to stop both of its servers. For real OAuth development, register the callback URLs for the chosen frontend origin as well.
 
 ## Walk through the available workflow
 
@@ -46,7 +58,7 @@ Show the conflict before and after resolution, and explain which actions are per
 
 ## Three-minute video storyboard
 
-The video is a planned deliverable. Use this outline with the released app version; keep the local simulation banner visible when recording the demo.
+The current [sample recording](demos/README.md) covers the implemented workflow in approximately 95 seconds. Use this outline for a longer walkthrough with the app version being demonstrated; keep the local simulation banner visible when recording the demo.
 
 | Time | Show | Explain |
 | --- | --- | --- |
