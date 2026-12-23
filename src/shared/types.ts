@@ -51,6 +51,14 @@ export type PromotionReadiness = {
   checks: { name: string; state: 'passed' | 'failed' | 'pending' | 'unknown'; detail: string; url: string | null }[];
   checksTruncated: boolean;
 };
+export type DeploymentTracking = {
+  simulated: boolean; checkedAt: string; stageIndex: number; branch: string; headSha: string;
+  commitUrl: string; partial: boolean; warnings: string[];
+  deployments: { id: number; environment: string; sha: string; createdAt: string;
+    state: 'deploying' | 'deployed' | 'deployment_failed' | 'inactive' | 'unknown';
+    detail: string; logUrl: string | null; environmentUrl: string | null }[];
+  workflows: { id: number; name: string; sha: string; state: string; url: string }[];
+};
 export type OnboardingStep = { id: string; title: string; complete: boolean; detail: string; effect: string };
 export type Onboarding = {
   simulated: boolean; checkedAt: string; pipeline: { id: string; name: string; active: boolean } | null;

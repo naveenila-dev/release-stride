@@ -11,6 +11,7 @@ ReleaseStride is developed as MIT open-source software. Current priorities are e
 ## Features
 
 - **First-run checklist:** Administrators can follow provider configuration and a selected pipeline through the first reviewed promotion, with a disposable example and minimal CI workflow.
+- **Deployment tracking:** Inspect environment deployment outcomes and workflow runs for the exact current stage commit, with explicit missing evidence and separate Git progress.
 - **Integration health:** Administrators and pipeline release managers can inspect GitHub App permissions, repository settings, stage branches and signed webhook processing, then download a redacted support report.
 - **GitHub release pipelines:** Configure multiple repositories with 2–8 ordered branch stages and automatically create missing stage branches.
 - **Work item tracking:** Create features, bug fixes, and tasks with an owner, reference key, and automatically numbered development branch.
@@ -65,6 +66,7 @@ If another session uses the default ports, stop it in its terminal or choose fre
 | Conflicts | Detect Git conflicts; admin/release manager sends an in-app resolution request to the affected owner at the target stage |
 | Completion | Promote squash merges the current PR, advances selected cards, and opens the following stage PR |
 | History | Pipeline events, promotions, conflict requests |
+| Deployment tracking | On-demand exact stage-commit environment outcomes, logs and workflow runs; missing evidence remains unknown |
 
 **In Progress is the development column before Integration.** It represents unmerged work item branches, not an extra shared Git branch. Branches start only from the first stage (Integration by default). After GitHub review, Promote squash merges the PR, moves the card into Integration, and prepares its PR into the next stage. Each later Promote moves the card one stage forward and prepares the following PR, stopping at the final configured branch. Release managers control promotions after development. Select multiple cards in a stage to show **Promote selected** and move them together. The card checkbox is on the left and its caret menu offers promotion, GitHub PR review, and development-stage discard. Discard closes open PRs into the first stage, retains the branch and history, and refuses merged work.
 
@@ -72,7 +74,7 @@ If another session uses the default ports, stop it in its terminal or choose fre
 
 **Pipeline setup creates missing stage branches automatically.** For `integration → uat → staging → main`, it creates `staging` from `main`, `uat` from `staging`, then `integration` from `uat`. Existing branches keep their current heads. The final branch (for example `main`) must exist as the base. If setup partially fails, existing and newly created branches are retained so you can retry.
 
-**A stage represents a Git branch.** This version records Git promotion, not successful application deployment to an environment. Add deployment and environment approval workflows in each connected repository. A merged PR does not by itself mean an environment was deployed successfully.
+**A stage represents a Git branch.** The board records Git promotion; **Check deployments** separately shows recorded environment outcomes for the exact current stage commit. Configure deployment and environment approval workflows in each connected repository. A merged PR does not by itself mean an environment was deployed successfully.
 
 New branches use an app-wide sequence: `work/000001`, `work/000002`, and so on. Reference keys remain independent and may repeat. DynamoDB allocates numbers atomically across pipelines, including pipelines sharing a repository. Failed attempts can leave gaps; numbers are never reused and expand beyond six digits when needed. Existing branch names are preserved.
 
@@ -174,6 +176,14 @@ Use **Check promotion readiness** in a development card's actions or **Check rea
 GitHub's merge rules remain authoritative. Optional checks are included and are not treated as required by ReleaseStride. Missing checks, unknown mergeability, and additional requirements such as unresolved conversations are explained with guidance to inspect the PR merge box. A snapshot does not guarantee a merge; GitHub checks rules again when Promote runs. Diagnostics read up to 500 checks and explicitly warn if more remain. No PR is created by checking readiness. Demo mode returns clearly labeled simulated results.
 
 The GitHub App needs **Checks: Read-only** and **Commit statuses: Read-only**, alongside existing Pull requests access. Approve updated permissions on existing installations. Failures show a retryable permissions diagnostic without upstream credential details. Review and merge states come from [GitHub's pull request API](https://docs.github.com/en/graphql/reference/pulls).
+
+## Deployment tracking
+
+Open **Pipeline details → Check deployments** as any pipeline member. Select a stage and use **Refresh deployments** to inspect its current branch commit, environment deployment outcomes (deploying, deployed, deployment failed, inactive, or unknown), environment/log links, and exact-commit workflow runs. The board's final-stage count records Git progress only.
+
+The view reads GitHub on demand and rechecks the branch head before returning a snapshot. It shows the latest inspected deployment attempt per environment for that exact commit, so an earlier success cannot mask a failed retry. All environments reported for that commit are shown without assuming a stage-to-environment mapping. Workflow success alone never establishes deployment success. No evidence, missing statuses, and permission failures remain explicitly unknown. A deployment record reports an outcome for that commit; it does not verify the version currently serving traffic or account for subsequent rollbacks. The view does not retain deployment history in ReleaseStride.
+
+Grant the GitHub App **Deployments: Read-only** and **Actions: Read-only**, then approve both on existing installations. Your delivery system must report [GitHub deployments and statuses](https://docs.github.com/en/rest/deployments/deployments); workflows without deployment records show only workflow results. [Workflow runs](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-repository) are filtered by branch and commit. Reads inspect up to 10 recent deployment attempts and 20 workflow runs; larger results are labeled partial. Use GitHub for full history. Local demo outcomes are labeled simulated and make no GitHub requests.
 
 ## GitHub reconciliation and drift alerts
 

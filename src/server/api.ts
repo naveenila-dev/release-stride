@@ -1,6 +1,7 @@
 import { reconcileGithub } from './reconciliation.js';
 import { onboarding } from './onboarding.js';
 import { integrationHealth } from './integration-health.js';
+import { deploymentTracking, demoDeploymentTracking } from './deployments.js';
 import { queuePromotion, recordPromotion } from './promotions.js';
 import { advanceItems } from './advance.js';
 import { demoReadiness, pullRequestReadiness } from './readiness.js';
@@ -104,6 +105,11 @@ async function handle(request: Request): Promise<Response> {
   const pipeline = await must<Pipeline>('ORG', `PIPELINE#${match[1]}`), pk = `P#${pipeline.id}`, tail = match[2];
   requireMember(user, pipeline);
   if (!tail && method === 'GET') return json(await board(pipeline));
+  const deploymentMatch = tail.match(/^\/deployments\/([^/]+)$/);
+  if (deploymentMatch && method === 'GET') {
+    const index = z.string().regex(/^(0|[1-9]\d*)$/).transform(Number).pipe(z.number().int().min(0).max(pipeline.stages.length - 1)).parse(deploymentMatch[1]);
+    return json(demo ? demoDeploymentTracking(pipeline, index) : await deploymentTracking(pipeline, index));
+  }
   if (tail === '/integration-health' && method === 'GET') {
     requireReleaseManager(user, pipeline);
     return json(await integrationHealth(pipeline));

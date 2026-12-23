@@ -41,6 +41,11 @@ export async function integrationHealth(pipeline: Pipeline): Promise<Integration
           const ok = granted === 'write' || granted === 'read' && needed === 'read';
           add(`permission-${key}`, `${label} permission`, ok ? 'passed' : 'failed', ok ? `Required ${needed} permission is granted.` : `Grant ${label} ${needed} permission in GitHub App settings, then approve updated permissions on this installation.`);
         }
+        for (const [key, label] of [['deployments', 'Deployments'], ['actions', 'Actions']] as const) {
+          const granted = data.permissions?.[key];
+          const ok = granted === 'read' || granted === 'write';
+          add(`permission-${key}`, `${label} permission`, ok ? 'passed' : 'warning', ok ? 'Deployment tracking read permission is granted.' : `For deployment tracking, grant ${label} read permission and approve updated permissions on this installation. Promotion does not require this permission.`);
+        }
         const ok = ['push', 'pull_request', 'delete'].every(event => data.events?.includes(event));
         add('subscriptions', 'Webhook subscriptions', ok ? 'passed' : 'failed', ok ? 'Push, Pull request, and Branch or tag deletion events are subscribed.' : 'Subscribe to Push, Pull request, and Branch or tag deletion events in GitHub App settings; approve installation changes.');
       } else {

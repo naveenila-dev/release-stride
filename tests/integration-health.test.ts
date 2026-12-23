@@ -25,11 +25,20 @@ it('checks approved installation permissions and every configured branch with bo
   expect(check(data, 'repository').status).toBe('passed');
   expect(check(data, 'merge-settings').status).toBe('passed');
   expect(check(data, 'permission-checks').status).toBe('passed');
+  expect(check(data, 'permission-deployments').status).toBe('warning');
+  expect(check(data, 'permission-actions').status).toBe('warning');
   expect(mocks.app).toHaveBeenCalledWith({ installation_id: 12345, request: { timeout: 4000 } });
   expect(mocks.branch.mock.calls.map(([arg]) => arg.branch)).toEqual(['private-dev', 'private-main']);
   expect(mocks.branch.mock.calls.every(([arg]) => arg.request.timeout === 4000)).toBe(true);
   expect(check(data, 'webhook-delivery')).toMatchObject({ status: 'unknown', detail: expect.stringContaining('Manual reconciliation does not prove') });
   expect(JSON.stringify(data)).not.toContain('private-');
+});
+
+it('recognizes approved deployment tracking permissions', async () => {
+  mocks.app.mockResolvedValue({ data: { permissions: { deployments: 'read', actions: 'write' } } });
+  const data = await read();
+  expect(check(data, 'permission-deployments').status).toBe('passed');
+  expect(check(data, 'permission-actions').status).toBe('passed');
 });
 
 it('does not contact GitHub for missing credentials and distinguishes OAuth from repository access', async () => {

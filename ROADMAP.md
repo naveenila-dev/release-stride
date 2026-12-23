@@ -16,7 +16,6 @@ Milestone completion means a new user can follow the published demo without cred
 
 ## Next: reliable release operations
 
-- [ ] **Deployment tracking.** When code reaches a stage branch, distinguish merged, deploying, deployed, and deployment failed. Link workflow runs and environments to the exact deployed commit so reaching the final Git stage does not imply a successful production deployment.
 - [ ] **Explicit work item dependencies.** When feature B depends on feature A, warn or block promotion until prerequisites reach the destination. Offer to select required items together in dependency order and reject dependency cycles.
 - [ ] **Hotfix workflow.** For an urgent production incident, create work from the production baseline and use an approved expedited route. Track propagation of the fix into earlier stages while preserving normal review and check requirements.
 - [ ] **Release recovery workflow.** Identify the affected release, prepare a reviewed revert or trigger an established deployment rollback, and track the result. Handle shared squash groups and record required database or migration recovery steps.
@@ -55,6 +54,8 @@ The community application remains the main product. Keep a single maintained cod
 
 ## Implemented
 
+- [x] **Deployment tracking.** Pipeline members inspect each stage's exact current branch commit, latest inspected deployment attempt per GitHub environment, recorded deploying/deployed/failed/inactive/unknown outcomes, workflow runs, and environment/log links. Reads recheck branch movement, expose missing permissions and partial histories, and never infer deployment success from CI or final-stage Git progress. Demo outcomes are simulated. On-demand snapshots do not retain history or verify currently serving traffic; see [behavior and limits](README.md#deployment-tracking).
+
 - [x] **Integration health and diagnostics.** Administrators and pipeline release managers can check App installation/suspension, approved repository permissions and event subscriptions, squash-only settings, stage branch access, and outstanding reconciliation alerts from Pipeline details. Matching signed events record bounded processing evidence separately from reconciliation; missing, failed and unfinished delivery evidence includes recovery steps. Read-only snapshots offer a redacted JSON report without repository/branch names, identities, payloads or credentials. Demo diagnostics are labeled simulated. See [integration health](docs/aws-deployment.md#integration-health-and-diagnostic-reports) for limitations and recovery.
 
 - [x] **Contributor checks.** Every pull request, including forks and all target branches, runs a dedicated read-only workflow with no deployment environment or secrets. `npm run check` runs type checking, application/real-Git and deployment-script tests, production builds, and offline synthesis of the standard installation plus all four named environments. Offline synthesis strips inherited AWS access and uses a dummy account with lookups disabled. Release-branch pushes rerun the same checks before the separate deployment job requests environment access. Live integration verification remains separate. See [contributor verification](CONTRIBUTING.md#verify-the-change).
@@ -79,4 +80,4 @@ The community application remains the main product. Keep a single maintained cod
 
 ## Suggested first delivery
 
-First remove installation friction, make the demo repeatable, publish its video, and help three teams complete real releases. In the application, prioritize integration health and recovery of failed operations. Add deployment tracking to distinguish Git progress from application outcomes. Use returning pilot teams and measured release improvements to decide when additional providers and optional enterprise work should move forward.
+First remove installation friction, make the demo repeatable, publish its video, and help three teams complete real releases. In the application, prioritize integration health and recovery of failed operations. Use deployment tracking to distinguish Git progress from recorded application delivery outcomes. Use returning pilot teams and measured release improvements to decide when additional providers and optional enterprise work should move forward.
