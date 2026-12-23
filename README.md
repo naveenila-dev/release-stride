@@ -90,22 +90,19 @@ This fits a small personal-account deployment without an always-on database, con
 
 To install ReleaseStride for your team, use the [AWS deployment guide](docs/aws-deployment.md). The default stack is **`ReleaseStride`** and its configuration secret is **`release-stride/config`**. Use your existing AWS profile for the intended account: replace `your-existing-profile` below with its local name. The profile name is independent of the installation's branding. The examples use **`ap-southeast-2`**; choose your deployment region.
 
-The order is: validate your profile → build/test → create configuration secret → bootstrap CDK → deploy → configure OAuth and the GitHub App → create your first pipeline.
+Use the guided installer after cloning and installing dependencies (Node.js 26+, npm 11+, Git 2+, AWS CLI v2):
 
 ```bash
+npm ci
 export AWS_PROFILE=your-existing-profile
 export AWS_REGION=ap-southeast-2
-aws sts get-caller-identity
-npm ci
-npm run typecheck
-npm test
-npm run build
-npm run configure -- --admin-email you@company.com --google-domain company.com
-npx cdk bootstrap
-npm run deploy
+npm run install:aws -- --admin-email you@company.com
+npm run install:aws -- --apply --admin-email you@company.com
 ```
 
-Replace the example email and domain. Provider credentials are configured using the callback URLs printed after deployment. The deployment guide covers those required steps and repository rules.
+The first command checks prerequisites, account/region, configuration, bootstrap state, and callback origins without changing AWS resources. Review its target before using `--apply`, which checks and builds the app, creates missing configuration, bootstraps CDK, and deploys. Existing configuration is preserved on retries. Deployment creates chargeable AWS resources; cleanup retains data and configuration. See the [guided installation](docs/aws-deployment.md#guided-installation-recommended) for permissions, costs, cleanup, and manual alternatives.
+
+After deployment, follow steps 5–8 of the guide to configure sign-in and GitHub repository access using the printed callback URLs, then create your first pipeline.
 
 ## Development and checks
 

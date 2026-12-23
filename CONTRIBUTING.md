@@ -61,6 +61,8 @@ npm run test:deployment
 CDK_DEFAULT_ACCOUNT=111111111111 CDK_DEFAULT_REGION=ap-southeast-2 npm run synth -- --no-lookups --quiet
 ```
 
+Deployment tests include guided-installer checks with simulated CLI responses; they do not create AWS resources or need credentials.
+
 The dummy account is for offline synthesis. Synthesis is not a deployment or proof that a live integration works. Changes affecting all named environments should also be checked against the four templates described in the [environment guide](docs/aws-environments.md).
 
 For documentation-only changes, check the instructions, commands and relative links you changed; application tests are generally unnecessary. Report the checks you actually ran and any live integration or browser checks still needed. Do not describe a simulated demo as a live GitHub/AWS test.

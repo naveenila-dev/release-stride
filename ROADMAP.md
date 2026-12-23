@@ -6,7 +6,6 @@ Priorities indicate proposed ordering, not committed delivery dates. All uncheck
 
 ## First milestone: installation, demo, and first users
 
-- [ ] **Simpler AWS installation.** Provide a guided setup command that reuses the existing CDK deployment, preserves existing configuration on retries, and prints the next required step. Check Node/npm/Git/AWS CLI versions, account/region, bootstrap state, required configuration, and callback URLs before starting work. Explain permissions, expected charges, retained resources, and cleanup in one installation path. Keep credentials out of terminal output and generated example files.
 - [ ] **Guided GitHub and sign-in setup.** Reduce manual GitHub App registration where supported, explain repository permissions, and distinguish app sign-in from repository access. Show actionable diagnostics for missing installations, callbacks, verified emails, squash-only settings, stage branches, and webhook delivery. Preserve repository reviews and branch protections.
 - [ ] **First-run checklist.** Guide an administrator from provider configuration through the first pipeline, work item, push, development PR, and promotion. Offer a disposable example repository and a minimal CI workflow. Keep guide screenshots and button names aligned with the app; show which actions create AWS resources or change GitHub.
 - [ ] **Repeatable demo scenarios.** Extend the existing local demo with resettable fixtures for selecting two independent items while holding another back, an inseparable promotion group, and a conflict assigned to its owner. Make scenarios deterministic and show the simulated-data banner throughout. Keep scenario/reset controls restricted to demo mode.
@@ -60,6 +59,8 @@ The community application remains the main product. Keep a single maintained cod
 - [ ] **Commercial administration when needed.** Begin with agreed onboarding/support scope and manual invoicing. Add subscriptions, entitlements, and usage billing only after repeat customer demand justifies them. Keep customer-specific work configurable and avoid separate customer forks.
 
 ## Implemented
+
+- [x] **Simpler AWS installation.** `npm run install:aws` performs read-only prerequisite, account/region, configuration, bootstrap, stack-state, and callback-origin checks. `--apply` runs checks/builds and reuses configuration creation, CDK bootstrap, and deployment; retries preserve existing configuration. It prints provider callbacks and the next manual setup step without printing credentials. The [installation guide](docs/aws-deployment.md#guided-installation-recommended) covers permissions, charges, retained resources, cleanup, and the remaining provider registration steps.
 
 - [x] **Promotion readiness panel.** On-demand diagnostics on development cards and promotion history show GitHub review decisions, conflicts, merge state, and failed/running checks with PR/check links and next steps. Snapshots identify the exact commit, handle unknown and incomplete results explicitly, and leave merge enforcement with GitHub. Demo results are labeled simulated.
 

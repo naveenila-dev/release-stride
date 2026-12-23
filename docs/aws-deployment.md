@@ -10,6 +10,32 @@ The examples use **`ap-southeast-2`**; set `AWS_REGION` to your chosen supported
 
 The default installation uses CloudFormation stack `ReleaseStride` and Secrets Manager secret `release-stride/config`.
 
+## Guided installation (recommended)
+
+After cloning the repository, use Node.js 26+, npm 11+, Git 2+, and AWS CLI v2. Install dependencies with `npm ci`, then select your existing AWS profile and intended region:
+
+```bash
+export AWS_PROFILE=your-existing-profile
+export AWS_REGION=ap-southeast-2
+npm run install:aws -- --admin-email you@your-company.com
+```
+
+This first run is read-only. It checks tool versions, AWS identity, existing configuration, CDK bootstrap and application stack state, and callback origins. Review the account and region it prints. Missing provider credentials are expected on a new installation; partially filled credential pairs and mismatched callback origins must be repaired before proceeding. Secret values and raw AWS diagnostic output are withheld.
+
+To create AWS resources, run:
+
+```bash
+npm run install:aws -- --apply --admin-email you@your-company.com
+```
+
+Optionally add `--google-domain your-company.com` when creating configuration for Google Workspace. Omit it for individual email admission; do not use `gmail.com`. These arguments initialize a missing secret only. Existing configuration, administrator addresses, provider credentials, and session secrets are preserved on retries; the existing deployment helper updates `appUrl` to the deployed origin. Configuration stays in Secrets Manager and is never written to an example file.
+
+The command runs type checking, workflow and deployment tests, and a production build before creating configuration, bootstrapping CDK, and running the existing deployment. CDK retains its IAM approval prompts. It prints the exact Google/GitHub callbacks and webhook URL after deployment. On failure, fix the reported step and rerun the same command. CloudFormation stacks requiring recovery must be repaired first; the command does not delete or reset them. A successful infrastructure deployment still requires **steps 5–8 below** to register sign-in providers, install the GitHub App, and create a pipeline. It does not validate provider-console settings or live webhook delivery.
+
+Use an identity with the deployment permissions listed in step 1. Review [costs and cleanup](#costs-and-cleanup) before `--apply`: storage, backups, secrets, logs, traffic, and builds can incur charges. `npx cdk destroy` retains the DynamoDB table and frontend S3 bucket; the configuration secret and bootstrap resources also remain. Review and remove retained resources separately when their data is no longer needed.
+
+The guided command manages the default `ReleaseStride` installation only. Maintainer environments continue to use the separate [environment guide](aws-environments.md). The individual steps below remain available for manual installation and troubleshooting.
+
 ## 1. Check prerequisites and account
 
 Use Node.js 26+, npm, Git, and AWS CLI v2. Docker is not required.
