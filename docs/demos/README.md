@@ -1,12 +1,12 @@
 # Sample demo recording
 
-[Watch the narrated MP4](release-stride-sample-narrated.mp4) · [Spoken transcript](release-stride-narration.md) · [Spoken captions (WebVTT)](release-stride-narration.vtt) · [Original silent MP4](release-stride-sample.mp4) · [Demo guide](../demo-guide.md)
+[Watch the narrated MP4](release-stride-sample-natural-voice.mp4) · [Spoken transcript](release-stride-natural-voice.md) · [Spoken captions (WebVTT)](release-stride-natural-voice.vtt) · [Demo guide](../demo-guide.md)
 
 ![ReleaseStride sample demo preview](release-stride-sample-poster.png)
 
-Recorded from **http://localhost:5174/** using the working local demo. The recording is approximately **95 seconds**, with a **1600 × 1000** H.264 MP4 and plain-English narration explaining the product and the actions on screen. The voiceover uses an installed English (Australia) speech-synthesis voice; there is no music. The narrated version preserves the original video and adds an AAC audio track plus optional English subtitles matching the spoken words.
+Recorded from **http://localhost:5174/** using the working local demo. The recording is approximately **95 seconds**, with a **1600 × 1000** H.264 MP4 and conversational, plain-English narration explaining the product and the actions on screen. The voiceover uses the Kokoro neural text-to-speech model and its Heart voice (English, US), generated locally. It is an AI-generated voice, not a human recording. There is no music. The narrated version preserves the original video and adds an AAC audio track plus English subtitles matching the spoken words.
 
-On-screen summaries occupy a separate band below the captured app; the original simulation banner remains visible. The [spoken transcript](release-stride-narration.md) and [spoken captions](release-stride-narration.vtt) match the narration. The original [on-screen summary captions](release-stride-sample.vtt) are separate, and the [silent recording](release-stride-sample.mp4) remains available.
+On-screen summaries are included in the video in a separate band below the captured app; the simulation banner remains visible. The [spoken transcript](release-stride-natural-voice.md) and [spoken captions](release-stride-natural-voice.vtt) match the narration. This directory contains the current demo, its preview image, transcript, captions, and recording notes.
 
 The recording shows WI-101 moving from Integration through UAT and Staging to Production, switching to the developer view, and reviewing activity history. Other work items remain at their existing stages. GitHub and AWS actions are simulated. Reaching Production here means reaching the final Git branch stage; application deployment is verified separately. Conflict generation and real GitHub approvals are outside this sample.
 

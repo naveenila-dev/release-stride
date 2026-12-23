@@ -4,7 +4,7 @@ ReleaseStride is an open-source, self-hosted release management app for GitHub r
 
 Built for teams that manage releases across branches such as `integration → uat → staging → main`, ReleaseStride connects work items, pull requests, and release history in one place. GitHub continues to enforce pull request reviews, branch protection, and required checks.
 
-[Quick start](#run-the-working-local-demo) · [Sample video](docs/demos/release-stride-sample-narrated.mp4) · [Demo walkthrough](docs/demo-guide.md) · [AWS deployment guide](docs/aws-deployment.md) · [Architecture and workflow](docs/architecture.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT license](LICENSE)
+[Quick start](#run-the-working-local-demo) · [Sample video](docs/demos/release-stride-sample-natural-voice.mp4) · [Demo walkthrough](docs/demo-guide.md) · [AWS deployment guide](docs/aws-deployment.md) · [Architecture and workflow](docs/architecture.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT license](LICENSE)
 
 ReleaseStride is developed as MIT open-source software. Current priorities are easier installation, repeatable demo scenarios, reliable release operations, and feedback from the first teams using it. See the [roadmap](ROADMAP.md) for planned work, including additional Git providers and optional managed hosting/support.
 
@@ -40,7 +40,7 @@ npm run dev
 
 Open **http://localhost:5173**. The demo starts as an administrator. Use **View as developer** to switch roles. Demo state is in memory and resets when the API restarts. GitHub and AWS operations are simulated only in this local mode; the AWS Lambda entry point cannot enable demo authentication.
 
-A fresh checkout needs no AWS account, GitHub credentials, or sign-in setup to try the demo. Watch the [narrated sample video](docs/demos/release-stride-sample-narrated.mp4), or follow the [demo guide](docs/demo-guide.md) for the available scenario, reset instructions, and video storyboard. Additional conflict scenarios are planned; the current demo does not simulate conflict creation. The [recording notes](docs/demos/README.md) include its transcript, captions, and chapters.
+A fresh checkout needs no AWS account, GitHub credentials, or sign-in setup to try the demo. Watch the [narrated sample video](docs/demos/release-stride-sample-natural-voice.mp4), or follow the [demo guide](docs/demo-guide.md) for the available scenario, reset instructions, and video storyboard. Additional conflict scenarios are planned; the current demo does not simulate conflict creation. The [recording notes](docs/demos/README.md) include its transcript, captions, and chapters.
 
 If another session uses the default ports, stop it in its terminal or choose free ports with `API_PORT=3002 APP_URL=http://localhost:5174 npm run dev`. See [port troubleshooting](docs/demo-guide.md#if-a-port-is-already-in-use).
 

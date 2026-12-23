@@ -1,6 +1,6 @@
 # ReleaseStride demo guide
 
-Use this guide to try the current local demo and prepare a short product walkthrough. Watch the [narrated sample recording](demos/release-stride-sample-narrated.mp4) or read its [chapters and recording notes](demos/README.md). The voiceover explains the workflow in plain English; a [spoken transcript](demos/release-stride-narration.md) is also available. A reset button and deterministic conflict scenarios are [planned](../ROADMAP.md#first-milestone-installation-demo-and-first-users).
+Use this guide to try the current local demo and prepare a short product walkthrough. Watch the [narrated sample recording](demos/release-stride-sample-natural-voice.mp4) or read its [chapters and recording notes](demos/README.md). The conversational neural voiceover explains the workflow in plain English; a [spoken transcript](demos/release-stride-natural-voice.md) is also available. A reset button and deterministic conflict scenarios are [planned](../ROADMAP.md#first-milestone-installation-demo-and-first-users).
 
 ## Start the current demo
 
