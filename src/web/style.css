@@ -170,6 +170,8 @@ main{margin:0;width:100%;min-width:0}
 .work-card .card-error{font-size:12px;line-height:1.5;margin:0 0 7px}
 .work-card .card-promote{display:block;margin:5px 0 0 auto;padding:3px 0;font-size:12px}
 .stage-items{gap:10px}
+.promotion-group{display:grid;gap:4px;margin:0 0 10px;padding:8px;border:1px solid #c9d8f1;border-radius:6px;background:#f1f6ff;color:#354f79;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.promotion-selection{padding:8px 12px;margin:0;font-size:12px;line-height:1.5;color:#354f79;overflow-wrap:anywhere}
 
 /* Detailed creation guidance is available on demand. */
 .work-item-guidance{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;color:#65758c;font-size:13px;line-height:1.5;margin-bottom:16px}

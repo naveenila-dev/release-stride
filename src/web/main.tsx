@@ -1,4 +1,4 @@
-import { canPromoteItem } from './promotion';
+import { canPromoteGroup, promotionGroup, promotionSelection, togglePromotionSelection } from './promotion';
 import { memberUpdate } from './members';
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -63,6 +63,7 @@ function App() {
   if (!loaded) return <div className="loading">Loading ReleaseStride…</div>;
   if (!identity) return <div className="login"><div className="login-card"><div className="organization-brand"><Brand/></div><h1>A clear path<br/>from idea to release.</h1><p>Bring your repositories, work items, and release stages together.</p><a className="button primary" href="/api/auth/signin">Sign in with Google or GitHub →</a><small>Access is limited to approved team members.</small></div><div className="login-art"><span>DEVELOP</span><i/><span>REVIEW</span><i/><span>RELEASE</span></div></div>;
   const pipeline = board?.pipeline.id === selectedPipeline ? board.pipeline : undefined;
+  const selectedIds = board ? promotionSelection(board, identity.user, selected) : [];
   const manager = admin || !!pipeline?.releaseManagers?.includes(identity.user.email);
   const openRequests = board?.requests.filter(r => r.status === 'open' && (admin || r.assigneeEmail === identity.user.email)) ?? [];
   return <div className="shell">
@@ -77,8 +78,10 @@ function App() {
       {tab === 'board' && <div className="board-controls"><details className="summary-toggle"><summary>Work item summary</summary><div className="metrics"><Metric label="TOTAL WORK ITEMS" value={board.items.length} detail="Across all stages"/><Metric label="READY TO PROMOTE" value={board.items.filter(i => i.status === 'ready' && i.stageIndex < pipeline.stages.length - 1).length} detail="Reviewed and merged"/><Metric label="NEEDS ATTENTION" value={board.promotions.filter(p => ['conflict', 'failed'].includes(p.status) && p.error !== 'Canceled by administrator.').length} detail="Conflicts or failed promotions" accent/><Metric label="REACHED PRODUCTION" value={board.items.filter(i => i.stageIndex === pipeline.stages.length - 1).length} detail="In the final Git stage"/></div></details><label className="search"><span aria-hidden="true">⌕</span><input aria-label="Search work items" placeholder="Search work items…" value={query} onChange={e => setQuery(e.target.value)}/></label></div>}
       {tab === 'board' ? <><div className="board" role="region" aria-label="Pipeline board stages" tabIndex={0}>{[{ name: 'In Progress', branch: '' }, ...pipeline.stages].map((stage, column) => {
         const dev = column === 0, index = column - 1;
-        const items = board.items.filter(i => i.status !== 'discarded' && (dev ? i.stageIndex === 0 && ['creating', 'in_progress', 'failed'].includes(i.status) : i.stageIndex === index && !['creating', 'in_progress', 'failed'].includes(i.status)) && `${i.key} ${i.title}`.toLowerCase().includes(query.toLowerCase()));
-        const chosen = selected.filter(id => items.some(i => i.id === id && canPromoteItem(board, identity.user, i, false)));
+        const stageItems = board.items.filter(i => i.status !== 'discarded' && (dev ? i.stageIndex === 0 && ['creating', 'in_progress', 'failed'].includes(i.status) : i.stageIndex === index && !['creating', 'in_progress', 'failed'].includes(i.status)));
+        const items = stageItems.filter(i => `${i.key} ${i.title}`.toLowerCase().includes(query.toLowerCase()));
+        const chosen = selectedIds.filter(id => stageItems.some(i => i.id === id));
+        const hiddenChosen = chosen.filter(id => !items.some(i => i.id === id)).length;
         return <section className="stage" key={stage.branch || 'development'}>
           <div className="stage-header"><span className={`stage-number ${index === pipeline.stages.length - 1 ? 'final' : ''}`}>{dev ? 'D' : column}</span><h2>{stage.name}</h2><span className="count">{items.length}</span>{dev && <button className="stage-add" aria-label="Add work item in In Progress" title="Add work item" disabled={!pipeline.active || busy} onClick={() => setDialog({ type: 'item' })}>+</button>}</div>
           <div className="stage-branch">{dev ? `Branches from ${pipeline.stages[0].branch}` : `⑂ ${stage.branch}`}</div>
@@ -86,19 +89,22 @@ function App() {
             const owner = admin || item.ownerEmail === identity.user.email;
             const ownerName = item.ownerEmail === identity.user.email ? identity.user.name : pipeline.memberGithubLogins?.[item.ownerEmail] || item.ownerEmail.split('@')[0];
             const ownerInitials = ownerName.trim().split(/[\s._-]+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase() || '?';
-            const canPromote = canPromoteItem(board, identity.user, item, busy);
+            const group = promotionGroup(board, item);
+            const canPromote = canPromoteGroup(board, identity.user, item, busy);
             const latestPr = board.promotions.find(p => p.itemIds.includes(item.id) && p.prUrl && p.status !== 'failed');
             const prUrl = latestPr?.prUrl || (item.sourcePr ? `https://github.com/${pipeline.repository}/pull/${item.sourcePr}/files` : `https://github.com/${pipeline.repository}/pulls?q=${encodeURIComponent(`is:pr head:${item.branch} base:${pipeline.stages[0].branch}`)}`);
-            return <article className={`work-card ${selected.includes(item.id) ? 'checked' : ''}`} key={item.id}>
-              <div className="card-top"><input type="checkbox" aria-label={`Select ${item.key}`} disabled={!canPromote} checked={selected.includes(item.id)} onChange={e => setSelected(s => e.target.checked ? [...s, item.id] : s.filter(id => id !== item.id))}/><span title={item.type} className={`type-icon ${item.type}`}>{item.type === 'bug' ? '○' : item.type === 'task' ? '✓' : '◇'}</span><span className="item-key" title={item.key}>{item.key}</span>
-                <Dropdown label={`More actions for ${item.key}`} trigger={<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>}><button disabled={!canPromote} onClick={() => act(() => post('/advance', { itemIds: [item.id], sourceIndex: index }))}>Promote to next stage</button><a href={prUrl} target="_blank" rel="noreferrer">View Pull Request ↗</a><button className="danger" disabled={!dev || !pipeline.active || busy || !['in_progress', 'failed'].includes(item.status) || !(owner || manager)} onClick={() => setDialog({ type: 'discard', id: item.id, key: item.key })}>Close / Discard at dev stage</button></Dropdown>
+            return <article className={`work-card ${selectedIds.includes(item.id) ? 'checked' : ''}`} key={item.id}>
+              <div className="card-top"><input type="checkbox" aria-label={`Select ${item.key}${group.length > 1 ? ` and its promotion group (${group.length} items)` : ''}`} disabled={!canPromote} checked={selectedIds.includes(item.id)} onChange={e => { const checked = e.target.checked; setSelected(s => togglePromotionSelection(board, identity.user, s, item, checked)); }}/><span title={item.type} className={`type-icon ${item.type}`}>{item.type === 'bug' ? '○' : item.type === 'task' ? '✓' : '◇'}</span><span className="item-key" title={item.key}>{item.key}</span>
+                <Dropdown label={`More actions for ${item.key}`} trigger={<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>}><button disabled={!canPromote} onClick={() => act(() => post('/advance', { itemIds: group.map(peer => peer.id), sourceIndex: index }))}>{group.length > 1 ? `Promote group (${group.length}) to next stage` : 'Promote to next stage'}</button><a href={prUrl} target="_blank" rel="noreferrer">View Pull Request ↗</a><button className="danger" disabled={!dev || !pipeline.active || busy || !['in_progress', 'failed'].includes(item.status) || !(owner || manager)} onClick={() => setDialog({ type: 'discard', id: item.id, key: item.key })}>Close / Discard at dev stage</button></Dropdown>
                 <span className="card-owner avatar" role="img" aria-label={`Owner: ${ownerName}, ${item.ownerEmail}`} title={`${ownerName} · ${item.ownerEmail}`}>{ownerInitials}</span>
               </div><h3>{item.title}</h3>
+              {group.length > 1 && <p className="promotion-group"><strong>Promotion group · {group.length} items</strong><span>{group.map(peer => peer.key).join(', ')}</span><span>Selected and promoted together{group.every(peer => peer.commitSha && peer.commitSha === item.commitSha) ? ' · Shared squash commit' : ' · Active promotion PR'}</span></p>}
               {item.error && <p className="card-error">{item.error}</p>}
               <div className="card-meta"><div className="card-branch"><span aria-hidden="true">⑂</span><span className="card-branch-name" title={item.branch}>{item.branchUrl ? <a href={item.branchUrl} target="_blank" rel="noreferrer">{item.branch}</a> : item.branch}</span><CopyBranch branch={item.branch}/></div><span className={`item-status ${item.status}`}>{item.status.replaceAll('_', ' ')}</span></div>
               {dev && item.status === 'in_progress' && owner && <button className="text-button card-promote" disabled={!canPromote} onClick={() => act(() => post('/advance', { itemIds: [item.id], sourceIndex: -1 }))}>Promote →</button>}
             </article>;
           })}{!items.length && <div className="stage-empty">No work items here yet</div>}</div>
+          {!!chosen.length && <p className="promotion-selection" role="status">Selected: {chosen.map(id => board.items.find(i => i.id === id)?.key).join(', ')}{hiddenChosen > 0 && ` · ${hiddenChosen} hidden by search`}</p>}
           {!!chosen.length && index < pipeline.stages.length - 1 && (dev || manager) && <button className="promote-button" disabled={!chosen.length || busy || !pipeline.active} onClick={() => act(() => post('/advance', { itemIds: chosen, sourceIndex: index }))}>Promote selected {chosen.length > 0 && `(${chosen.length})`} <span>→</span></button>}{dev && <div className="final-label">Promote to merge into {pipeline.stages[0].name}</div>}{index === pipeline.stages.length - 1 && <div className="final-label">✓ Final Git stage</div>}
         </section>;
       })}</div><div className="board-caption"><span>ⓘ Select work items, then Promote selected to merge and move them one stage forward. The following stage PR opens automatically.</span><span>GitHub reviews & checks stay in control</span></div>
