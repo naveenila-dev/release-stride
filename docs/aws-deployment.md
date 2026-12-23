@@ -213,6 +213,8 @@ In repository settings:
 - Keep the GitHub App off bypass lists. It pushes feature/promotion branches and opens PRs; humans merge through normal protections.
 - Ensure your GitHub plan supports the rules/checks you need, particularly for private repositories. Configure your repository's CI validation before relying on “ready” cards as a release gate.
 
+Pipeline creation reports recovery steps for repository authentication, installation/repository selection, forbidden or rate-limited access, and failed stage-branch reads before a pipeline exists. A GitHub 404 can hide inaccessible resources; check both the repository spelling and App installation selection. Repository identity and complete squash-only merge settings must be verified before any stage branches are created. Read failures do not trigger branch creation. Keep reviews, checks and protections enabled; never grant bypass access to resolve a setup error.
+
 If branch setup fails partway through (permissions, rules, or timeout), branches already created remain in GitHub. Correct the issue and retry pipeline creation; the app reuses existing branches without resetting them.
 
 Open the app and sign in with your admin email. Allow up to 60 seconds after secret changes. Choose **New pipeline**, enter the repository as `owner/repository`, its installation ID, member emails, and stage order. You can create multiple pipelines, including different installations/repositories.
