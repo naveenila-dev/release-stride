@@ -34,3 +34,9 @@ export type GithubAlert = { key: string; kind: 'pr_closed' | 'pr_invalid' | 'bra
 export type GithubState = { heads: Record<string, string>; alerts: GithubAlert[]; checkedAt: string; version: number };
 export type RecordEntity = GithubState | RegisteredUser | Organization | Pipeline | WorkItem | Promotion | ConflictRequest | Activity;
 export type Board = { pipeline: Pipeline; items: WorkItem[]; promotions: Promotion[]; requests: ConflictRequest[]; activity: Activity[]; github?: GithubState };
+export type PromotionReadiness = {
+  prNumber: number; prUrl: string; headSha: string; checkedAt: string; simulated: boolean;
+  state: string; reviewDecision: string | null; mergeState: string; actions: string[];
+  checks: { name: string; state: 'passed' | 'failed' | 'pending' | 'unknown'; detail: string; url: string | null }[];
+  checksTruncated: boolean;
+};

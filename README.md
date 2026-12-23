@@ -170,7 +170,15 @@ Below the table, **Add new members** accepts an email or GitHub username. Both u
 The **+** button in the **In Progress** column creates a new work item using the same form as **New work item**. It is disabled while the pipeline is inactive or an action is running.
 
 
-### GitHub reconciliation and drift alerts
+### Promotion readiness
+
+Use **Check promotion readiness** in a development card's actions or **Check readiness** in Promotions to inspect the PR without merging it. The panel shows GitHub's review decision, conflicts and merge state, individual checks with result links, and the next action to take. It identifies the exact head commit and snapshot time; **Refresh readiness** reads the latest state. Pipeline members can view diagnostics; promotion permissions remain unchanged.
+
+GitHub's merge rules remain authoritative. Optional checks are included and are not treated as required by ReleaseStride. Missing checks, unknown mergeability, and additional requirements such as unresolved conversations are explained with guidance to inspect the PR merge box. A snapshot does not guarantee a merge; GitHub checks rules again when Promote runs. Diagnostics read up to 500 checks and explicitly warn if more remain. No PR is created by checking readiness. Demo mode returns clearly labeled simulated results.
+
+The GitHub App needs **Checks: Read-only** and **Commit statuses: Read-only**, alongside existing Pull requests access. Approve updated permissions on existing installations. Failures show a retryable permissions diagnostic without upstream credential details. Review and merge states come from [GitHub's pull request API](https://docs.github.com/en/graphql/reference/pulls).
+
+## GitHub reconciliation and drift alerts
 
 Signed **Push**, **Pull request**, and **Branch or tag deletion** webhooks reconcile active pipelines against live GitHub state. Squash merges made directly in GitHub advance development cards or complete the matching promotion and release its lock. Reconciliation verifies repository, PR branches, single-parent squash commits, and continued presence on the target stage before updating cards. It does not queue another stage automatically; select the ready cards and Promote to continue.
 

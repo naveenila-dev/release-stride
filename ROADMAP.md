@@ -20,7 +20,6 @@ Milestone completion means a new user can follow the published demo without cred
 
 ## Next: reliable release operations
 
-- [ ] **Promotion readiness panel.** When a promotion cannot merge, show missing reviews, failed or running checks, conflicts, and the action needed to proceed. Keep GitHub review and branch protection rules authoritative.
 - [ ] **Deployment tracking.** When code reaches a stage branch, distinguish merged, deploying, deployed, and deployment failed. Link workflow runs and environments to the exact deployed commit so reaching the final Git stage does not imply a successful production deployment.
 - [ ] **Explicit work item dependencies.** When feature B depends on feature A, warn or block promotion until prerequisites reach the destination. Offer to select required items together in dependency order and reject dependency cycles.
 - [ ] **Hotfix workflow.** For an urgent production incident, create work from the production baseline and use an approved expedited route. Track propagation of the fix into earlier stages while preserving normal review and check requirements.
@@ -62,6 +61,8 @@ The community application remains the main product. Keep a single maintained cod
 
 ## Implemented
 
+- [x] **Promotion readiness panel.** On-demand diagnostics on development cards and promotion history show GitHub review decisions, conflicts, merge state, and failed/running checks with PR/check links and next steps. Snapshots identify the exact commit, handle unknown and incomplete results explicitly, and leave merge enforcement with GitHub. Demo results are labeled simulated.
+
 - [x] **Visible promotion groups.** The board labels work items sharing a squash commit or an active promotion PR, selects and deselects the complete group, and includes the group in card promotion actions. Selection summaries show all selected keys and cards hidden by search; existing backend enforcement remains authoritative.
 
 - [x] **Credential-free local demo.** `npm ci` and `npm run dev` start an in-memory example pipeline with administrator/developer views. GitHub and AWS actions are simulated; restarting the API resets the data. See the [demo walkthrough](docs/demo-guide.md).
@@ -72,4 +73,4 @@ The community application remains the main product. Keep a single maintained cod
 
 ## Suggested first delivery
 
-First remove installation friction, make the demo repeatable, publish its video, and help three teams complete real releases. In the application, prioritize promotion readiness, integration health, and recovery of failed operations. Add deployment tracking to distinguish Git progress from application outcomes. Use returning pilot teams and measured release improvements to decide when additional providers and optional enterprise work should move forward.
+First remove installation friction, make the demo repeatable, publish its video, and help three teams complete real releases. In the application, prioritize integration health and recovery of failed operations. Add deployment tracking to distinguish Git progress from application outcomes. Use returning pilot teams and measured release improvements to decide when additional providers and optional enterprise work should move forward.

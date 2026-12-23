@@ -1,6 +1,7 @@
 import { reconcileGithub } from './reconciliation.js';
 import { queuePromotion, recordPromotion } from './promotions.js';
 import { advanceItems } from './advance.js';
+import { demoReadiness, pullRequestReadiness } from './readiness.js';
 import { githubWebhook } from './webhook.js';
 import { randomUUID } from 'node:crypto';
 import { CodeBuildClient, BatchGetBuildsCommand } from '@aws-sdk/client-codebuild';
@@ -84,6 +85,27 @@ async function handle(request: Request): Promise<Response> {
   const pipeline = await must<Pipeline>('ORG', `PIPELINE#${match[1]}`), pk = `P#${pipeline.id}`, tail = match[2];
   requireMember(user, pipeline);
   if (!tail && method === 'GET') return json(await board(pipeline));
+  const readinessMatch = tail.match(/^\/(items|promotions)\/([^/]+)\/readiness$/);
+  if (readinessMatch && method === 'GET') {
+    let prNumber: number | undefined, base: string, head: string;
+    if (readinessMatch[1] === 'promotions') {
+      const job = await must<Promotion>(pk, `PROMO#${readinessMatch[2]}`);
+      if (!job.prNumber) throw new AppError(409, job.status === 'conflict' ? 'Resolve the promotion conflict and submit the resolution to open a PR for review.' : 'No promotion PR yet. Wait for the worker, or use Reconcile worker if it has stopped.');
+      prNumber = job.prNumber; base = pipeline.stages[job.targetIndex].branch; head = job.branch;
+    } else {
+      const item = await must<WorkItem>(pk, `ITEM#${readinessMatch[2]}`);
+      if (item.stageIndex !== 0 || item.status !== 'in_progress') throw new AppError(409, 'Use the promotion PR readiness for work already merged into a stage.');
+      prNumber = item.sourcePr; base = pipeline.stages[0].branch; head = item.branch;
+      if (!prNumber && !demo) {
+        const gh = await installation(pipeline), repo = repoArgs(pipeline);
+        const prs = await gh.paginate(gh.pulls.list, { ...repo, state: 'all', head: `${repo.owner}:${head}`, base, per_page: 100 });
+        prNumber = prs[0]?.number;
+      }
+      if (demo) prNumber ??= 42;
+      if (!prNumber) throw new AppError(409, 'No development PR found. Push your commits and open a PR into the first stage, or choose Promote to prepare it.');
+    }
+    return json(demo ? demoReadiness(prNumber) : await pullRequestReadiness(pipeline, prNumber, base, head));
+  }
   if (tail === '/reconcile-github' && method === 'POST') {
     requireReleaseManager(user, pipeline);
     return json(demo ? { simulated: true } : await reconcileGithub(pipeline));
