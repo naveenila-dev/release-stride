@@ -1,5 +1,6 @@
 import type { Board, Onboarding, WorkItem } from '../shared/types.js';
 import type { Config } from './config.js';
+import { signInSetup } from './sign-in-setup.js';
 
 // This is a read-only summary of local evidence, not a provider health check.
 export function onboarding(c: Config, board: Board | null, appUrl: string, simulated: boolean): Onboarding {
@@ -8,10 +9,11 @@ export function onboarding(c: Config, board: Board | null, appUrl: string, simul
   const hasPr = (item: WorkItem) => Number.isInteger(item.sourcePr) && item.sourcePr! > 0;
   const merged = (item: WorkItem) => hasPr(item) && !!item.commitSha && ['ready', 'conflict'].includes(item.status);
   const promoted = board?.promotions.some(job => job.status === 'completed' && job.targetIndex > 0 && job.itemIds.some(id => items.some(item => item.id === id && merged(item)))) ?? false;
-  const signInConfigured = !!((c.googleClientId && c.googleClientSecret) || (c.githubClientId && c.githubClientSecret));
+  const signIn = signInSetup(c, origin, simulated);
+  const signInConfigured = signIn.providers.some(provider => provider.state === 'present');
   const callbacksMatch = c.appUrl === origin;
   return {
-    simulated, checkedAt: new Date().toISOString(),
+    simulated, checkedAt: new Date().toISOString(), signIn,
     pipeline: board ? { id: board.pipeline.id, name: board.pipeline.name, active: board.pipeline.active } : null,
     callbacks: { google: `${origin}/api/auth/callback/google`, github: `${origin}/api/auth/callback/github`, webhook: `${origin}/api/webhooks/github` },
     steps: [

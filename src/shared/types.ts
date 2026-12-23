@@ -60,10 +60,16 @@ export type DeploymentTracking = {
   workflows: { id: number; name: string; sha: string; state: string; url: string }[];
 };
 export type OnboardingStep = { id: string; title: string; complete: boolean; detail: string; effect: string };
+export type SignInSetup = {
+  providers: { id: 'google' | 'github'; name: string; state: 'missing' | 'incomplete' | 'present' | 'simulated'; detail: string }[];
+  origin: { state: 'missing' | 'matching' | 'mismatch' | 'simulated'; detail: string };
+  guidance: string[];
+};
 export type Onboarding = {
   simulated: boolean; checkedAt: string; pipeline: { id: string; name: string; active: boolean } | null;
   steps: OnboardingStep[]; manualChecks: string[];
   callbacks: { google: string; github: string; webhook: string };
+  signIn: SignInSetup;
 };
 
 export type WorkerRecovery = {

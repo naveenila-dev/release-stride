@@ -34,6 +34,11 @@ export function ChecklistSnapshot({ data }: { data: Onboarding }) {
     <p>{data.pipeline ? `Pipeline: ${data.pipeline.name}` : 'No pipeline selected. Close this checklist to select an existing pipeline, or create one below.'}</p>
     <p role="status">{data.steps.filter(step => step.complete).length} of {data.steps.length} steps recorded. Configuration presence and stored PRs do not verify live provider settings or webhook delivery.</p>
     <ol className="onboarding-steps">{data.steps.map(step => <li key={step.id}><h3>{step.title} <span className={`item-status ${step.complete ? 'ready' : ''}`}>{step.complete ? 'Recorded' : 'To do'}</span></h3><p>{step.detail}</p><p><strong>Action effect:</strong> {data.simulated ? 'Simulated only in this demo. Live installation: ' : ''}{step.effect}</p></li>)}</ol>
+    <h3>Sign-in setup diagnostics</h3>
+    <p>Read-only configuration evidence. Present credentials do not prove a successful sign-in. One configured provider is sufficient.</p>
+    <ul>{data.signIn.providers.map(provider => <li key={provider.id}><strong>{provider.name}: {provider.state}</strong><p>{provider.detail}</p></li>)}</ul>
+    <p><strong>App origin: {data.signIn.origin.state}</strong></p><p>{data.signIn.origin.detail}</p>
+    <ul>{data.signIn.guidance.map(detail => <li key={detail}>{detail}</li>)}</ul>
     <h3>Callback URLs for this app origin</h3><p>Copy these into provider settings. Registration must be verified manually{data.simulated ? '; these local URLs are for simulation/local development only' : ''}.</p>
     <dl><dt>Google sign-in</dt><dd><code>{data.callbacks.google}</code></dd><dt>GitHub sign-in</dt><dd><code>{data.callbacks.github}</code></dd><dt>GitHub App webhook</dt><dd><code>{data.callbacks.webhook}</code></dd></dl>
     <h3>Verify in GitHub and your sign-in provider</h3><ul>{data.manualChecks.map(check => <li key={check}>{check}</li>)}</ul>

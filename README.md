@@ -109,6 +109,8 @@ The first command checks prerequisites, account/region, configuration, bootstrap
 
 After deployment, follow steps 5–8 of the guide to configure sign-in and GitHub repository access using the printed callback URLs. Open **First-run checklist** as administrator and follow the [first release walkthrough](docs/first-release.md), including its disposable example repository and minimal CI workflow. The checklist reads configuration and stored progress; provider registration and webhook delivery still require manual verification.
 
+The checklist also shows per-provider sign-in credential diagnostics, callback-origin checks, and recovery guidance for verified-email admission. Incomplete providers are omitted from sign-in; one complete provider is sufficient. These read-only checks do not validate credentials with Google or GitHub. See [setup diagnostics and lockout recovery](docs/aws-deployment.md#8-prepare-a-repository-and-create-a-pipeline).
+
 ## Development and checks
 
 ```bash
