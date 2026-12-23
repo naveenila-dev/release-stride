@@ -1,0 +1,44 @@
+name: Pilot feedback
+description: Share installation and release experience to help prioritize the roadmap.
+title: "Pilot feedback: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Share only information your team is comfortable publishing. Use generic examples and omit customer/company names, private repository URLs, emails, screenshots of confidential work and credentials. You can skip optional questions. Report vulnerabilities through the [security policy](https://github.com/naveenila-dev/release-stride/security/policy).
+  - type: dropdown
+    id: progress
+    attributes:
+      label: How far did you get?
+      options:
+        - Tried the local simulated demo
+        - Attempted AWS installation
+        - Connected a test repository
+        - Completed one real release cycle
+        - Used it for repeated release cycles
+    validations:
+      required: true
+  - type: textarea
+    id: workflow
+    attributes:
+      label: Workflow and reason for trying ReleaseStride
+      description: Describe the release problem, generic stage branches and previous process. Avoid identifying your team or repository.
+    validations:
+      required: true
+  - type: textarea
+    id: friction
+    attributes:
+      label: What worked and what blocked you?
+      description: Include confusing installation steps, permissions, promotion behavior or missing capabilities. Separate demo behavior from live GitHub/AWS experience.
+    validations:
+      required: true
+  - type: textarea
+    id: value
+    attributes:
+      label: Results and repeat use
+      description: Did it change release preparation time or coordination? Say whether figures are measured or estimated, and whether you used it again or plan to.
+  - type: textarea
+    id: next
+    attributes:
+      label: Most useful next improvement
+      description: What one change would help you use it for another release? Optionally mention whether setup help, managed hosting or support would be useful; no payment or contact details are needed.

@@ -4,7 +4,9 @@ ReleaseStride is an open-source, self-hosted release management app for GitHub r
 
 Built for teams that manage releases across branches such as `integration → uat → staging → main`, ReleaseStride connects work items, pull requests, and release history in one place. GitHub continues to enforce pull request reviews, branch protection, and required checks.
 
-[Quick start](#run-the-working-local-demo) · [AWS deployment guide](docs/aws-deployment.md) · [Architecture and workflow](docs/architecture.md) · [Roadmap](ROADMAP.md) · [MIT license](LICENSE)
+[Quick start](#run-the-working-local-demo) · [Demo walkthrough](docs/demo-guide.md) · [AWS deployment guide](docs/aws-deployment.md) · [Architecture and workflow](docs/architecture.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT license](LICENSE)
+
+ReleaseStride is developed as MIT open-source software. Current priorities are easier installation, a repeatable demo and walkthrough video, reliable release operations, and feedback from the first teams using it. See the [roadmap](ROADMAP.md) for planned work, including additional Git providers and optional managed hosting/support.
 
 ## Features
 
@@ -30,11 +32,15 @@ Each stage represents a **Git branch**. Configure application deployment workflo
 Requires Node.js 26+, npm, and Git.
 
 ```bash
+git clone https://github.com/naveenila-dev/release-stride.git
+cd release-stride
 npm ci
 npm run dev
 ```
 
 Open **http://localhost:5173**. The demo starts as an administrator. Use **View as developer** to switch roles. Demo state is in memory and resets when the API restarts. GitHub and AWS operations are simulated only in this local mode; the AWS Lambda entry point cannot enable demo authentication.
+
+A fresh checkout needs no AWS account, GitHub credentials, or sign-in setup to try the demo. Follow the [demo guide](docs/demo-guide.md) for the available scenario, reset instructions, and video storyboard. The walkthrough video and additional conflict scenarios are planned; the current demo does not simulate conflict creation.
 
 ## What is implemented
 
@@ -119,7 +125,7 @@ Maintainers developing and releasing ReleaseStride itself across `dev → qa →
 ## First-version boundaries
 
 - GitHub.com is the repository provider. Issue keys are entered manually; Jira/GitHub Issues synchronization is not included.
-- Repository settings must allow **squash merging only**. Configure branch protection, reviews, and required CI checks in GitHub. The app does not merge PRs or bypass those rules.
+- Repository settings must allow **squash merging only**. Configure branch protection, reviews, and required CI checks in GitHub. Promote merges PRs through the GitHub API after those rules are satisfied.
 - Work items promoted together share a squash commit and must continue together in later stages. Select them in the intended dependency order. Semantic dependency detection is not included.
 - One active promotion per pipeline; this personal-account deployment runs one CodeBuild worker at a time across pipelines. A promotion holds its lock until completed or canceled.
 - Conflicts create in-app requests. Email, Slack, and GitHub notification delivery are not included.

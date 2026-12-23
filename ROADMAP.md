@@ -1,8 +1,24 @@
 # Roadmap
 
-Planned improvements for managing releases and day-to-day pipeline operations. Priorities indicate proposed ordering, not committed delivery dates. All unchecked items are planned.
+ReleaseStride is an MIT open-source project for GitHub teams that selectively promote work through ordered branch stages. The immediate goal is to help new teams install it, complete real releases, and decide whether it improves their existing workflow.
 
-## High priority
+Priorities indicate proposed ordering, not committed delivery dates. All unchecked items are planned. The [README](README.md) describes current behavior; the [demo guide](docs/demo-guide.md) separates the working local simulation from future demo assets.
+
+## First milestone: installation, demo, and first users
+
+- [ ] **Simpler AWS installation.** Provide a guided setup command that reuses the existing CDK deployment, preserves existing configuration on retries, and prints the next required step. Check Node/npm/Git/AWS CLI versions, account/region, bootstrap state, required configuration, and callback URLs before starting work. Explain permissions, expected charges, retained resources, and cleanup in one installation path. Keep credentials out of terminal output and generated example files.
+- [ ] **Guided GitHub and sign-in setup.** Reduce manual GitHub App registration where supported, explain repository permissions, and distinguish app sign-in from repository access. Show actionable diagnostics for missing installations, callbacks, verified emails, squash-only settings, stage branches, and webhook delivery. Preserve repository reviews and branch protections.
+- [ ] **First-run checklist.** Guide an administrator from provider configuration through the first pipeline, work item, push, development PR, and promotion. Offer a disposable example repository and a minimal CI workflow. Keep guide screenshots and button names aligned with the app; show which actions create AWS resources or change GitHub.
+- [ ] **Repeatable demo scenarios.** Extend the existing local demo with resettable fixtures for selecting two independent items while holding another back, an inseparable promotion group, and a conflict assigned to its owner. Make scenarios deterministic and show the simulated-data banner throughout. Keep scenario/reset controls restricted to demo mode.
+- [ ] **Demo video and screenshots.** Record a captioned, approximately three-minute walkthrough using the [demo storyboard](docs/demo-guide.md#three-minute-video-storyboard), and link the finished video and representative screenshots from the README and project site. Include selective promotion, the difference between branch progress and deployment, and conflict handoff once its fixture exists. A walkthrough script is available now; the video is not yet recorded.
+- [ ] **Optional browser demo.** Evaluate a hosted preview after local scenarios are reliable. Use a separate preview runtime with no live GitHub/AWS credentials, isolated visitor state, reset/expiry, and clear simulation labels; do not publish the local development server as a shared service.
+- [ ] **Open-source release checklist.** Exercise installation from a clean checkout, publish versioned releases and upgrade notes, document supported runtime versions, and verify contribution/issue-reporting links. Enable GitHub private vulnerability reporting and verify the private reporting route before inviting public use. Label small contributor tasks and record compatibility changes.
+- [ ] **Contributor checks.** Run type checking, meaningful workflow tests, production builds, and offline infrastructure validation on pull requests without requiring contributor AWS credentials or exposing deployment secrets. Keep live integration verification and deployment separate from checks for untrusted contributions.
+- [ ] **Assisted pilots and feedback.** Recruit three teams already using selective GitHub releases; help each connect one repository and complete repeated release cycles. Record installation time, blockers, release preparation time, conflict handoff, and whether the team returns for its next release. Collect only agreed, non-sensitive feedback; publish customer examples with permission. Use actual pilot demand to reorder later features.
+
+Milestone completion means a new user can follow the published demo without credentials, a new team can follow the AWS guide through a real reviewed promotion, and the recorded demo accurately matches the released version. Record observed setup times and remaining manual steps instead of promising a one-click installation.
+
+## Next: reliable release operations
 
 - [ ] **Promotion readiness panel.** When a promotion cannot merge, show missing reviews, failed or running checks, conflicts, and the action needed to proceed. Keep GitHub review and branch protection rules authoritative.
 - [ ] **Deployment tracking.** When code reaches a stage branch, distinguish merged, deploying, deployed, and deployment failed. Link workflow runs and environments to the exact deployed commit so reaching the final Git stage does not imply a successful production deployment.
@@ -11,23 +27,47 @@ Planned improvements for managing releases and day-to-day pipeline operations. P
 - [ ] **Hotfix workflow.** For an urgent production incident, create work from the production baseline and use an approved expedited route. Track propagation of the fix into earlier stages while preserving normal review and check requirements.
 - [ ] **Release recovery workflow.** Identify the affected release, prepare a reviewed revert or trigger an established deployment rollback, and track the result. Handle shared squash groups and record required database or migration recovery steps.
 - [ ] **Worker recovery dashboard.** When a worker times out or a pipeline remains locked, show the lock owner, worker state, last progress, and logs. Extend existing reconcile and cancel controls with safe recovery guidance; confirm worker termination before releasing an uncertain lock.
+- [ ] **Durable webhook processing.** Queue verified GitHub events, deduplicate deliveries, retry transient failures, and expose failed deliveries for recovery. Preserve event ordering and concurrency checks so retries cannot duplicate promotions or advance the wrong work items.
+- [ ] **Integration health and diagnostics.** Surface revoked GitHub App permissions, missing webhook events, missing branches, and incompatible repository settings. Build on existing reconciliation alerts with actionable setup checks and redacted diagnostic exports suitable for issue reports.
+- [ ] **Upgrades, backup, and restore.** Document supported upgrade paths and data changes, rehearse restoring retained state, and explain recovery of configuration, integration credentials, and in-flight promotions. Provide release-specific recovery instructions and verify the procedure against a disposable installation.
+- [ ] **Access lifecycle management.** Reassign open work when someone leaves, support administrator revocation and effective session/access revocation, and show app membership separately from repository access. Make shared repository access explicit when removing pipeline membership; preserve a recoverable installation administrator.
 
-## Medium priority
+## Then: daily workflow and scale
 
 - [ ] **QA acceptance and rework.** Record stage acceptance or rejection, reason, owner, and test evidence. Link corrective work items while preserving the history of changes already merged.
 - [ ] **Release bundles.** Collect work items under a named version with a target date, checklist, release notes, and approval record. Keep release planning bundles separate from inseparable Git commit groups.
 - [ ] **Notifications and delegation.** Add reminders, escalation, reassignment, and a personal “Needs my action” inbox for conflicts and blocked releases. Support configurable notification delivery and preferences.
 - [ ] **Operational board views.** Filter by owner, release, age, and blocker. Archive completed work without losing traceability, and paginate work items and history as pipelines grow.
 - [ ] **Production approvals and release windows.** Capture QA or business sign-off, release windows, freeze periods, and recorded emergency exceptions. Integrate with repository deployment gates and enforce approvals against the release being deployed.
-- [ ] **Access lifecycle management.** Reassign open work when someone leaves, support administrator revocation, and show app membership separately from repository access. Make shared repository access explicit when removing pipeline membership.
-- [ ] **Pipeline health checks.** Surface revoked GitHub App permissions, webhook delivery failures, missing branches, and incompatible repository settings. Build on existing reconciliation alerts with actionable setup and integration diagnostics.
 - [ ] **Cross-pipeline overview.** Show blocked releases, pending actions, and pipeline health across repositories so release managers can prioritize work in one place.
 - [ ] **Release metrics.** Track time spent in each stage, aging conflicts, promotion failures, and deployment outcomes. Link measurements to the underlying work items, promotions, and deployments.
+- [ ] **Issue-tracker links and import.** Preserve reference keys while linking or importing GitHub Issues and, when requested by users, Jira work. Make ownership and status synchronization explicit so external tools do not silently change release approval.
+- [ ] **Accessible and responsive workflows.** Verify keyboard operation, focus, screen-reader announcements, contrast, and error recovery across pipeline setup, card selection, promotions, and conflict handoff. Keep busy and blocked states understandable on smaller screens.
+- [ ] **Measured worker capacity.** Add a fair queue, explicit worker-minute/concurrency limits, and visibility into queue time and cost before increasing parallelism. Preserve one active promotion per pipeline and test larger repositories, webhook bursts, and paginated history.
+
+## Later: additional Git providers
+
+- [ ] **Provider interface.** Separate repository authentication, branches, pull/merge requests, collaborators, checks, webhook events, and worker credentials from GitHub-specific code. Retain GitHub behavior through provider contract and real-Git tests; document capabilities that differ between hosts.
+- [ ] **Bitbucket Cloud.** Add a provider adapter covering setup, selected promotions, merge checks, conflict resolution, and reconciliation. Validate the full release workflow with a pilot team before claiming support. Bitbucket Data Center is separate scope.
+- [ ] **GitLab and Azure DevOps.** Choose the next hosted provider from recurring user requests, then add its adapter and workflow verification. Track self-managed editions separately, including network access and version compatibility.
+
+## Optional managed service and enterprise needs
+
+The community application remains the main product. Keep a single maintained codebase with installation configuration; evaluate paid setup, hosting, upgrades, and support using pilot feedback. These items are not requirements for trying the open-source edition.
+
+- [ ] **Organization appearance and domains.** Extend existing organization name/logo settings with configurable login copy, colors, customer domains, and certificates. Document which settings can be public before authentication and verify accessibility.
+- [ ] **Corporate SSO.** Integrate established SAML/OIDC identity tooling for Microsoft Entra ID, Okta, and other requested providers. Define account linking, admission, role assignment, session/offboarding behavior, and administrator recovery before rollout; add directory provisioning separately if demanded.
+- [ ] **Repeatable dedicated installations.** Automate provisioning and controlled upgrades of separate customer AWS installations, with isolated state/configuration, clear ownership, export/retirement procedures, and support diagnostics. Shared multi-customer hosting requires a separate tenant-isolation design and verification.
+- [ ] **Audit exports and support commitments.** Define access/change audit events, actor and release references, retention, export, and delivery guarantees. Agree monitoring, recovery, support hours, and service objectives before offering contractual guarantees.
+- [ ] **Commercial administration when needed.** Begin with agreed onboarding/support scope and manual invoicing. Add subscriptions, entitlements, and usage billing only after repeat customer demand justifies them. Keep customer-specific work configurable and avoid separate customer forks.
 
 ## Implemented
 
+- [x] **Credential-free local demo.** `npm ci` and `npm run dev` start an in-memory example pipeline with administrator/developer views. GitHub and AWS actions are simulated; restarting the API resets the data. See the [demo walkthrough](docs/demo-guide.md).
+- [x] **Repeatable AWS deployment foundation.** CDK provisions the frontend, API, DynamoDB state, and on-demand Git worker. Configuration and GitHub/sign-in registration still require the steps in the [AWS installation guide](docs/aws-deployment.md).
+- [x] **Team access and basic organization branding.** Google/GitHub sign-in, pipeline membership and release-manager roles, administrator grants, and organization name/logo settings are available. Custom login themes and corporate SSO remain planned.
 - [x] **GitHub reconciliation and drift alerts.** Detect external merges, closed PRs, deleted branches, and unexpected stage movement through signed webhooks and manual reconciliation. See [current behavior and operational details](README.md#github-reconciliation-and-drift-alerts).
 
 ## Suggested first delivery
 
-Start with promotion readiness, visible promotion groups, and deployment tracking. These improve the existing promotion flow and make the board a more reliable view of release progress. Deployment tracking also supplies the outcome data needed by release recovery and metrics.
+First remove installation friction, make the demo repeatable, publish its video, and help three teams complete real releases. In the application, prioritize promotion readiness, visible promotion groups, integration health, and recovery of failed operations. Add deployment tracking to distinguish Git progress from application outcomes. Use returning pilot teams and measured release improvements to decide when additional providers and optional enterprise work should move forward.

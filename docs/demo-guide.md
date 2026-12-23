@@ -1,0 +1,66 @@
+# ReleaseStride demo guide
+
+Use this guide to try the current local demo and prepare a short product walkthrough. The local demo works today. A recorded video, reset button, and deterministic conflict scenarios are [planned](../ROADMAP.md#first-milestone-installation-demo-and-first-users).
+
+## Start the current demo
+
+From a checkout of this repository, install Node.js 26+, npm, and Git, then run:
+
+```bash
+npm ci
+npm run dev
+```
+
+Open **http://localhost:5173**. A fresh checkout starts in demo mode without AWS credentials, a GitHub App, or an OAuth registration. The banner reads **LOCAL DEMO**; GitHub/AWS actions are simulated and data lives in API memory.
+
+If an existing checkout has `DEMO_MODE=false` in its environment or `.env`, explicitly select the simulation before starting. In a POSIX shell:
+
+```bash
+DEMO_MODE=true npm run dev
+```
+
+Stop the development process and start it again to reset the API data. A browser refresh alone does not reset it. Use **View as developer** or **View as admin** in the banner to switch roles. If your browser remembers the developer role, switch back to admin before the walkthrough.
+
+## Walk through the available workflow
+
+The seeded **Customer platform** pipeline represents `integration → uat → staging → main`. **In Progress** contains development work before the first shared stage. Seeded cards include WI-101 in Integration, WI-102 in In Progress, WI-103 in UAT, and WI-104 in Staging.
+
+1. Open **Pipeline board** and inspect the cards, owners, branch names, and stages. Explain that each stage represents a Git branch; the Production column records reaching the final Git stage.
+2. As admin, select **WI-101** in Integration and choose **Promote selected**. This prepares its simulated UAT promotion. Open **Promotions** and inspect its `awaiting_merge` state; no real worker or GitHub PR is created.
+3. Choose **Merge & promote** for that promotion. Return to **Pipeline board** and confirm WI-101 is in UAT. Its next-stage promotion is prepared automatically. Existing ready demo cards need this initial prepare step; subsequent promotion merges and advances them.
+4. Follow WI-101 through Staging and Production using **Merge & promote** in **Promotions**. Finish this sequence before demonstrating another item's promotion: only one promotion can be active per pipeline.
+5. Switch to **View as developer**. Show the difference between owning development work and having release-manager permissions for later stages. Select **View as admin** to return.
+6. Open **Activity history** to see the recorded promotion events. Show **Manage members** and **Pipeline details** if the audience needs setup context.
+
+The current simulator prepares successful promotions; it does not generate a selectable conflict scenario or exercise real reviews/checks. Explain conflict ownership with the live workflow below until the planned fixture is available. The seeded repository and PR references are examples, not evidence of live GitHub activity.
+
+## Demonstrate a real GitHub release
+
+Use a disposable repository and follow the [AWS installation guide](aws-deployment.md), including GitHub App permissions, webhooks, squash-only settings, reviews, and CI checks.
+
+Create an independent change on a generated work branch and push it. Confirm its development PR opens automatically, then complete the required GitHub reviews/checks. Use **Promote to next stage** or **Promote selected** to merge and advance the work. Review the following promotion PR in GitHub before advancing again; required reviews and checks remain authoritative.
+
+For a conflict demonstration, prepare conflicting edits to the same line in a work item and its destination stage in that disposable repository. After the worker records the conflict, use **Request resolution**, sign in as the assigned developer, follow the displayed branch/remaining-commit instructions, push the completed resolution, and choose **Submit resolution**. Have a release manager review the resulting PR and use **Merge & promote** after required checks pass.
+
+Show the conflict before and after resolution, and explain which actions are performed by the developer and release manager. Avoid displaying private repository content, credentials, account details, or other people's information in recordings. Completing a Git promotion does not establish that an application deployment succeeded; show the repository's deployment workflow separately when relevant.
+
+## Three-minute video storyboard
+
+The video is a planned deliverable. Use this outline with the released app version; keep the local simulation banner visible when recording the demo.
+
+| Time | Show | Explain |
+| --- | --- | --- |
+| 0:00–0:20 | Pipeline board and demo banner | ReleaseStride helps teams choose which GitHub work moves through branch stages. State that this recording uses simulated integrations. |
+| 0:20–0:45 | Work-item cards across stages | Show owners, branch names, and work waiting at different points. Git branch progress is separate from deployment status. |
+| 0:45–1:30 | Select WI-101, prepare its promotion, then Merge & promote | Move selected work forward while other work stays in place. Explain real GitHub reviews/checks using narration or a clearly identified live-repository clip. |
+| 1:30–2:05 | Developer/admin role switch; optional real conflict clip | Explain conflict assignment and developer resolution. Use a verified live clip until deterministic demo conflict fixtures ship; otherwise show role boundaries and narrate the handoff. |
+| 2:05–2:35 | Promotions and Activity history | Show which work moved, the destination, and the recorded actor/events. |
+| 2:35–3:00 | Local demo commands and AWS guide link | Invite viewers to try the local demo and share their release workflow. Mention GitHub, squash-merge, and AWS requirements for a live installation. |
+
+Before publishing, add captions, note the app version, check every visible claim against that version, verify the demo and installation links, and publish the finished video link in the README. Track the recording, screenshots, and future two-item/conflict scenarios in the [roadmap](../ROADMAP.md).
+
+## Feedback from first teams
+
+For assisted trials, ask a team to demonstrate its last release before setting up ReleaseStride. Record the team's existing branch strategy, release preparation time, approval/conflict handoff, and current tools. During the trial, record setup blockers, completed promotions, time spent, and whether the team chooses it for the next release.
+
+Use aggregate or anonymized examples in public feedback. Ask before sharing a team's name, repository details, screenshots, or measured results. A completed demo or GitHub star does not establish recurring use; prioritize teams completing subsequent real releases.

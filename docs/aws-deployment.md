@@ -167,12 +167,12 @@ Developers must have their own GitHub access to clone/push branches and resolve 
 ## 9. Verify the complete workflow
 
 1. Sign in as a pipeline member. Create a work item, for example `WI-101`, type Feature, title “Add customer preferences”. Confirm its branch exists in GitHub.
-2. Make a small change on that branch, push it, and open a PR into the first-stage branch.
-3. Confirm the branch name follows `work/000001` (the app assigns the next number) and the card starts in In Progress. Let reviews/checks pass and squash merge. In the app, choose **Sync PR** and enter the PR number. Confirm the card is ready in Integration.
-4. In Manage Pipeline, assign an existing member as a release manager. As admin or that release manager, select the card and choose **Promote selected**. Confirm a CodeBuild execution starts and a promotion PR appears for the next-stage branch.
-5. Review/check/squash merge that PR in GitHub, then choose **Verify merged PR** in the app. Confirm the card advances and the event appears in Activity history.
+2. Make a small change on that branch and push it. Confirm the signed push webhook opens a development PR into the first-stage branch automatically.
+3. Confirm the branch name follows `work/000001` (the app assigns the next number) and the card starts in In Progress. Complete the required GitHub reviews/checks, then choose **Promote to next stage** from the card menu or select the card and choose **Promote selected**. Confirm the app squash merges its development PR, moves the card into the first stage (Integration by default), and queues a promotion PR for the next configured stage (UAT by default) in CodeBuild.
+4. Sign in as an administrator, open **Manage members**, and assign an existing member as a release manager. As admin or that release manager, open **Promotions** and follow **Review PR** to the prepared next-stage PR. Inspect its diff and complete required GitHub reviews/checks.
+5. Choose **Merge & promote** in **Promotions**, or select the complete group on the board and choose **Promote selected**. Confirm the app merges the PR, advances the cards, records Activity history, and prepares the following stage PR. Repeat through the final stage. If GitHub blocks a merge, resolve the missing reviews/checks or conflict and retry. For a PR merged directly in GitHub, use its webhook or **Reconcile GitHub** to recover the state, then Promote to prepare the next PR.
 6. To test conflicts, use a disposable repository: make conflicting edits to the same line in the source work item and destination stage. Promote; confirm conflicting paths are displayed. Choose **Request resolution**.
-7. Sign in using the affected work item's original provider identity. Confirm the request shows the target stage, branch, remaining commits, and admin instructions. Apply the remaining commits on the promotion branch, resolve locally, push, and choose **Submit resolution**. Review and squash merge its PR, then verify it as admin.
+7. Sign in using the affected work item's original provider identity. Confirm the request shows the target stage, branch, remaining commits, and admin instructions. Apply the remaining commits on the promotion branch, resolve locally, push, and choose **Submit resolution**. Review its PR and complete required checks, then choose **Merge & promote** as admin or release manager.
 8. With no active promotion, deactivate the pipeline. Confirm users can read its board but cannot create, sync, resolve, or promote changes. Reactivate it when needed.
 
 ## 10. Update the app
