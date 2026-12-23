@@ -217,6 +217,26 @@ npm run deploy
 
 Secrets are read at runtime and are not embedded in frontend assets or the CloudFormation template. Secret-only changes need no CDK deployment; cached values refresh within 60 seconds. Avoid changing provider registrations during an active sign-in flow.
 
+## Integration health and diagnostic reports
+
+As an administrator or pipeline release manager, open **Pipeline details → Check GitHub integration**. Inactive pipelines can also be inspected. **Refresh integration health** reads a new snapshot; it does not edit settings, create branches, open or merge PRs, acknowledge alerts, or advance work items. Ordinary members cannot access this endpoint or its report.
+
+The checks cover:
+
+- GitHub App credential presence, separately from user OAuth sign-in, and webhook secret presence. Secret presence does not verify its value against GitHub.
+- The configured installation's existence/suspension, approved Contents, Pull requests, Administration, Metadata, Checks and Commit statuses permissions, and Push/Pull request/Branch or tag deletion subscriptions. Installation metadata is read with App authentication; repository and branch reads use installation authentication ([GitHub installation endpoint](https://docs.github.com/en/rest/apps/apps#get-an-installation-for-the-authenticated-app)).
+- Access to the configured repository, active/squash-only merge settings, and every configured stage branch. Branch numbers follow the board's stage order. Checks use bounded read requests and retain unknown results for unavailable reads; a missing repository does not establish that all its branches were deleted. Grant checks report approved permission levels without trying writes. Optional Workflows permission and the effect of organization policies or branch rules must still be verified for the intended operation.
+- The latest recorded matching signed branch Push, Pull request or deletion event and its processing outcome. Recording starts before PR discovery/reconciliation and finishes as processed or failed; incomplete handlers remain unconfirmed. This evidence begins after this version is deployed. Pings, ignored events, invalid signatures, other installations/repositories and inactive pipelines do not establish a matching delivery. Only the latest receipt is retained per pipeline; older handlers cannot overwrite a newer receipt's outcome.
+- The timestamp and count of outstanding alerts from existing GitHub reconciliation. Health checks do not run reconciliation or change its snapshot.
+
+No matching delivery is **unknown**, rather than proof of a broken webhook: a quiet repository may have no recent events. Push a small test change, refresh health, and inspect **GitHub App settings → Recent deliveries** for the exact callback URL, event, installation/repository selection, response, and secret configuration. A processed receipt proves only that recorded handler finished, not that every event arrived. Manual reconciliation is not webhook evidence. If processing failed, restore GitHub access, inspect the response/API logs, redeliver the event in GitHub, and use **Reconcile GitHub** to recover missed state. An unchanged processing receipt may indicate an interrupted request; inspect before redelivery. This panel does not queue events, retry deliveries automatically, or provide delivery history.
+
+For missing or revoked access, ask the repository/organization administrator to restore installation access or approve updated App permissions. Verify selected repositories and App/installation IDs; check GitHub availability/rate limits for unknown results. Restore missing stage branches from a reviewed baseline. Keep repository reviews, required checks, protections and merge rules enabled; a passing diagnostic snapshot does not authorize bypasses or guarantee that promotion will succeed.
+
+**Download redacted report** saves a versioned JSON file containing fixed check labels/results/guidance, simulation status, timestamps, the latest event type/outcome and reconciliation alert count. It omits repository/branch/pipeline names, installation IDs, people/emails, commit SHAs, PRs, URLs, webhook bodies/headers, raw errors and configuration credentials. Review the report before attaching it to an issue. It is downloaded locally; the app does not upload it or retrieve raw GitHub/AWS logs. Demo reports explicitly say simulated and make no GitHub requests.
+
+Redeploy the API and frontend together to enable this feature. No data migration, new AWS resources or additional GitHub permissions are needed beyond the permissions already documented above. Each matching event adds bounded observation writes to the existing DynamoDB table. Existing installations have no recorded webhook evidence until a matching event arrives after deployment.
+
 ## Troubleshooting and worker recovery
 
 | Symptom | Check |

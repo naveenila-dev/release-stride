@@ -1,0 +1,23 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { expect, it } from 'vitest';
+import { healthReport, IntegrationHealthSnapshot } from '../src/web/integration-health';
+import type { IntegrationHealth } from '../src/shared/types';
+const data: IntegrationHealth = { simulated: false, checkedAt: '2026-01-01T00:00:00Z', checks: [{ id: 'webhook-delivery', title: 'Signed webhook processing', status: 'failed', detail: 'Restore integration access and redeliver the event.' }], webhook: { event: 'push', outcome: 'failed', receivedAt: '2026-01-01T00:00:00Z' }, reconciliation: { checkedAt: null, unacknowledgedAlerts: 2 } };
+it('shows actionable failures, timestamps and the distinction between sign-in, delivery and reconciliation', () => {
+  const html = renderToStaticMarkup(React.createElement(IntegrationHealthSnapshot, { data }));
+  for (const value of ['Signed webhook processing', 'failed', 'redeliver', '2026-01-01', 'Not recorded', 'Outstanding reconciliation alerts', 'Sign-in and repository access are configured separately', 'protections remain authoritative']) expect(html).toContain(value);
+});
+it('labels simulated health and missing deliveries without claiming real verification', () => {
+  const html = renderToStaticMarkup(React.createElement(IntegrationHealthSnapshot, { data: { ...data, simulated: true, webhook: null } }));
+  expect(html).toContain('SIMULATED');
+  expect(html).toContain('no real delivery is verified');
+  expect(html).toContain('No matching delivery recorded');
+});
+it('exports a versioned allowlist rather than unknown API fields or raw webhook/provider metadata', () => {
+  const extended = { ...data, privateKey: 'private-secret', repository: 'private-repo', checks: [{ ...data.checks[0], response: 'private-response' }], webhook: { ...data.webhook!, payload: 'private-payload', receiptId: 'private-id' }, reconciliation: { ...data.reconciliation, alerts: ['private-branch'] } };
+  const report = healthReport(extended);
+  expect(report.schemaVersion).toBe(1);
+  expect(report.checks[0].status).toBe('failed');
+  expect(JSON.stringify(report)).not.toContain('private-');
+});

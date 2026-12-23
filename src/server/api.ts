@@ -1,5 +1,6 @@
 import { reconcileGithub } from './reconciliation.js';
 import { onboarding } from './onboarding.js';
+import { integrationHealth } from './integration-health.js';
 import { queuePromotion, recordPromotion } from './promotions.js';
 import { advanceItems } from './advance.js';
 import { demoReadiness, pullRequestReadiness } from './readiness.js';
@@ -103,6 +104,10 @@ async function handle(request: Request): Promise<Response> {
   const pipeline = await must<Pipeline>('ORG', `PIPELINE#${match[1]}`), pk = `P#${pipeline.id}`, tail = match[2];
   requireMember(user, pipeline);
   if (!tail && method === 'GET') return json(await board(pipeline));
+  if (tail === '/integration-health' && method === 'GET') {
+    requireReleaseManager(user, pipeline);
+    return json(await integrationHealth(pipeline));
+  }
   if (tail === '/worker-recovery' && method === 'GET') {
     requireReleaseManager(user, pipeline);
     return json(await workerRecovery(pipeline));

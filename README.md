@@ -11,6 +11,7 @@ ReleaseStride is developed as MIT open-source software. Current priorities are e
 ## Features
 
 - **First-run checklist:** Administrators can follow provider configuration and a selected pipeline through the first reviewed promotion, with a disposable example and minimal CI workflow.
+- **Integration health:** Administrators and pipeline release managers can inspect GitHub App permissions, repository settings, stage branches and signed webhook processing, then download a redacted support report.
 - **GitHub release pipelines:** Configure multiple repositories with 2–8 ordered branch stages and automatically create missing stage branches.
 - **Work item tracking:** Create features, bug fixes, and tasks with an owner, reference key, and automatically numbered development branch.
 - **Selected change promotion:** Promote individual work items or groups using Git cherry-picks and GitHub pull requests.
@@ -175,6 +176,8 @@ GitHub's merge rules remain authoritative. Optional checks are included and are 
 The GitHub App needs **Checks: Read-only** and **Commit statuses: Read-only**, alongside existing Pull requests access. Approve updated permissions on existing installations. Failures show a retryable permissions diagnostic without upstream credential details. Review and merge states come from [GitHub's pull request API](https://docs.github.com/en/graphql/reference/pulls).
 
 ## GitHub reconciliation and drift alerts
+
+Open **Pipeline details → Check GitHub integration** as administrator or pipeline release manager for read-only checks of installation access, approved permissions, event subscriptions, squash-only settings and configured stage branches. The panel shows the latest recorded matching signed event separately from the reconciliation snapshot and explains failed or unconfirmed processing. **Download redacted report** exports check results and timestamps without repository names, branch names, people, installation IDs, event payloads or credentials. Demo results are labeled simulated. See [integration health and recovery](docs/aws-deployment.md#integration-health-and-diagnostic-reports).
 
 Signed **Push**, **Pull request**, and **Branch or tag deletion** webhooks reconcile active pipelines against live GitHub state. Squash merges made directly in GitHub advance development cards or complete the matching promotion and release its lock. Reconciliation verifies repository, PR branches, single-parent squash commits, and continued presence on the target stage before updating cards. It does not queue another stage automatically; select the ready cards and Promote to continue.
 

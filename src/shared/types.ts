@@ -33,7 +33,17 @@ export type RegisteredUser = User & { version: number; pendingSignIn?: boolean }
 export type Organization = { name: string; logoUrl: string; version: number };
 export type GithubAlert = { key: string; kind: 'pr_closed' | 'pr_invalid' | 'branch_deleted' | 'branch_moved'; message: string; createdAt: string; acknowledgedAt?: string };
 export type GithubState = { heads: Record<string, string>; alerts: GithubAlert[]; checkedAt: string; version: number };
-export type RecordEntity = GithubState | RegisteredUser | Organization | Pipeline | WorkItem | Promotion | ConflictRequest | Activity;
+export type WebhookObservation = {
+  receiptId: string; event: 'push' | 'pull_request' | 'delete'; receivedAt: string;
+  outcome: 'processing' | 'processed' | 'failed'; finishedAt?: string; version: number;
+};
+export type IntegrationHealth = {
+  simulated: boolean; checkedAt: string;
+  checks: { id: string; title: string; status: 'passed' | 'failed' | 'warning' | 'unknown'; detail: string }[];
+  webhook: Pick<WebhookObservation, 'event' | 'receivedAt' | 'outcome' | 'finishedAt'> | null;
+  reconciliation: { checkedAt: string | null; unacknowledgedAlerts: number };
+};
+export type RecordEntity = WebhookObservation | GithubState | RegisteredUser | Organization | Pipeline | WorkItem | Promotion | ConflictRequest | Activity;
 export type Board = { pipeline: Pipeline; items: WorkItem[]; promotions: Promotion[]; requests: ConflictRequest[]; activity: Activity[]; github?: GithubState };
 export type PromotionReadiness = {
   prNumber: number; prUrl: string; headSha: string; checkedAt: string; simulated: boolean;
