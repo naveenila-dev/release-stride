@@ -49,7 +49,7 @@ function DemoControls({ admin, busy }: { admin: boolean; busy: boolean }) {
       try { await request('/demo-scenario', { scenario }); window.location.assign('/'); }
       catch (error: any) { setError(error.message); setResetting(false); }
     }}>{resetting ? 'Resetting…' : 'Load / reset scenario'}</button> : <span>View as admin to reset scenarios.</span>}</div>
-    <p role="status">{guidance}</p><p>Loading replaces all local demo data for every tab. Git stages show branch progress; deployments are not simulated.</p>
+    <p role="status">{guidance}</p><p>Loading replaces all local demo data for every tab. Git stages show branch progress; deployment outcomes are simulated examples.</p>
     {error && <p role="alert">{error}</p>}
   </section>;
 }

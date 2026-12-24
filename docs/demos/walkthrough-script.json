@@ -1,0 +1,203 @@
+{
+  "version": "1.0.0",
+  "sourceCommit": "b5f0e3b2cb4b66731d003dc9bac73934c221d7db",
+  "capturedAt": "2026-12-24",
+  "duration": 180,
+  "chapters": [
+    {
+      "start": 0,
+      "end": 20,
+      "title": "Choose what moves",
+      "text": "ReleaseStride helps GitHub teams choose which changes move through their release branches. Here, each card keeps its owner and work branch visible. This is the local demo: GitHub and AWS actions are simulated, with no live repositories or cloud deployments."
+    },
+    {
+      "start": 20,
+      "end": 40,
+      "title": "Select two, hold one",
+      "text": "Let's load Select two, hold one. All three changes start in Integration. We'll select work items two oh one and two oh two, leaving two oh three unchecked. Promote selected prepares their next stage together, while the other change stays behind."
+    },
+    {
+      "start": 48,
+      "end": 68,
+      "title": "Git progress and deployment",
+      "text": "Reaching a branch is different from deploying an application. Open Pipeline details, then Check deployments. This example deliberately shows successful C I alongside a failed deployment. The panel inspects outcomes for an exact commit; it doesn't verify which version is currently serving users."
+    },
+    {
+      "start": 68,
+      "end": 88,
+      "title": "Keep squash groups together",
+      "text": "Back on the board, those two promoted changes now share a squash commit. Their cards show a promotion group, because they must continue together. Selecting either card selects the complete group. This keeps later releases consistent with the Git history already created."
+    },
+    {
+      "start": 88,
+      "end": 108,
+      "title": "Hand conflicts to the owner",
+      "text": "Now load Conflict assigned to owner. The promotion is blocked on an invoice file, and an in-app resolution request already belongs to its developer. Switch to the developer view to see that request, its destination stage, and the resolution instructions."
+    },
+    {
+      "start": 108,
+      "end": 128,
+      "title": "Resolve, then request review",
+      "text": "In a real repository, the developer would resolve the conflicting files, apply the remaining commits in order, and push the branch. Here, Submit resolution simulates that work and prepares a review pull request. The developer still cannot merge into the next release stage."
+    },
+    {
+      "start": 128,
+      "end": 148,
+      "title": "Manager review and history",
+      "text": "Switch back to administrator and open Promotions. After the required review and checks, Merge and promote moves the resolved work into user acceptance testing. Activity history records the handoff and advancement. The local demo shows the workflow, without executing a real Git conflict resolution."
+    },
+    {
+      "start": 148,
+      "end": 168,
+      "title": "Try the local demo",
+      "text": "To try it, install dependencies and run the local demo. Scenario controls reset these examples whenever you want to repeat them. For real releases, follow the AWS installation and first release guides. Configure sign-in, repository access, squash merging, reviews, and required checks."
+    }
+  ],
+  "captions": [
+    {
+      "start": 0.3,
+      "end": 6.03,
+      "text": "ReleaseStride helps GitHub teams choose which changes move through their release branches."
+    },
+    {
+      "start": 6.03,
+      "end": 10.805,
+      "text": "Here, each card keeps its owner and work branch visible."
+    },
+    {
+      "start": 10.805,
+      "end": 19.4,
+      "text": "This is the local demo: GitHub and AWS actions are simulated, with no live repositories or cloud deployments."
+    },
+    {
+      "start": 20.3,
+      "end": 23.095,
+      "text": "Let's load Select two, hold one."
+    },
+    {
+      "start": 23.095,
+      "end": 25.89,
+      "text": "All three changes start in Integration."
+    },
+    {
+      "start": 25.89,
+      "end": 33.344,
+      "text": "We'll select work items two oh one and two oh two, leaving two oh three unchecked."
+    },
+    {
+      "start": 33.344,
+      "end": 39.4,
+      "text": "Promote selected prepares their next stage together, while the other change stays behind."
+    },
+    {
+      "start": 48.3,
+      "end": 52.298,
+      "text": "Reaching a branch is different from deploying an application."
+    },
+    {
+      "start": 52.298,
+      "end": 54.963,
+      "text": "Open Pipeline details, then Check deployments."
+    },
+    {
+      "start": 54.963,
+      "end": 59.849,
+      "text": "This example deliberately shows successful C I alongside a failed deployment."
+    },
+    {
+      "start": 59.849,
+      "end": 67.4,
+      "text": "The panel inspects outcomes for an exact commit; it doesn't verify which version is currently serving users."
+    },
+    {
+      "start": 68.3,
+      "end": 74.212,
+      "text": "Back on the board, those two promoted changes now share a squash commit."
+    },
+    {
+      "start": 74.212,
+      "end": 79.214,
+      "text": "Their cards show a promotion group, because they must continue together."
+    },
+    {
+      "start": 79.214,
+      "end": 82.398,
+      "text": "Selecting either card selects the complete group."
+    },
+    {
+      "start": 82.398,
+      "end": 87.4,
+      "text": "This keeps later releases consistent with the Git history already created."
+    },
+    {
+      "start": 88.3,
+      "end": 91.165,
+      "text": "Now load Conflict assigned to owner."
+    },
+    {
+      "start": 91.165,
+      "end": 99.76,
+      "text": "The promotion is blocked on an invoice file, and an in-app resolution request already belongs to its developer."
+    },
+    {
+      "start": 99.76,
+      "end": 107.4,
+      "text": "Switch to the developer view to see that request, its destination stage, and the resolution instructions."
+    },
+    {
+      "start": 108.3,
+      "end": 117.628,
+      "text": "In a real repository, the developer would resolve the conflicting files, apply the remaining commits in order, and push the branch."
+    },
+    {
+      "start": 117.628,
+      "end": 122.958,
+      "text": "Here, Submit resolution simulates that work and prepares a review pull request."
+    },
+    {
+      "start": 122.958,
+      "end": 127.4,
+      "text": "The developer still cannot merge into the next release stage."
+    },
+    {
+      "start": 128.3,
+      "end": 131.339,
+      "text": "Switch back to administrator and open Promotions."
+    },
+    {
+      "start": 131.339,
+      "end": 138.718,
+      "text": "After the required review and checks, Merge and promote moves the resolved work into user acceptance testing."
+    },
+    {
+      "start": 138.718,
+      "end": 141.757,
+      "text": "Activity history records the handoff and advancement."
+    },
+    {
+      "start": 141.757,
+      "end": 147.4,
+      "text": "The local demo shows the workflow, without executing a real Git conflict resolution."
+    },
+    {
+      "start": 148.3,
+      "end": 152.848,
+      "text": "To try it, install dependencies and run the local demo."
+    },
+    {
+      "start": 152.848,
+      "end": 157.85,
+      "text": "Scenario controls reset these examples whenever you want to repeat them."
+    },
+    {
+      "start": 157.85,
+      "end": 162.852,
+      "text": "For real releases, follow the AWS installation and first release guides."
+    },
+    {
+      "start": 162.852,
+      "end": 167.4,
+      "text": "Configure sign-in, repository access, squash merging, reviews, and required checks."
+    }
+  ]
+}

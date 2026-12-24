@@ -1,6 +1,6 @@
 # ReleaseStride demo guide
 
-Use this guide to try the current local demo and prepare a short product walkthrough. Watch the [narrated sample recording](demos/release-stride-sample-natural-voice.mp4) or read its [chapters and recording notes](demos/README.md). The conversational neural voiceover explains the workflow in plain English; a [spoken transcript](demos/release-stride-natural-voice.md) is also available. Use the scenario controls below to reset deterministic examples without restarting the API. The existing recording shows the pipeline overview; it predates the additional scenarios.
+Use this guide to try the current local demo. Watch the [three-minute narrated walkthrough](demos/release-stride-walkthrough.mp4) or read its [chapters and production notes](demos/README.md). The edited app screenshots show selective promotion, shared squash groups, deployment evidence, and conflict handoff. Conversational AI-generated narration has [script-timed captions](demos/release-stride-walkthrough.vtt) and a [transcript](demos/release-stride-walkthrough-transcript.md). All GitHub/AWS actions and outcomes are simulated. Use the scenario controls below to repeat the examples without restarting the API.
 
 ## Start the current demo
 
@@ -82,19 +82,22 @@ Show the conflict before and after resolution, and explain which actions are per
 
 ## Three-minute video storyboard
 
-The current [sample recording](demos/README.md) covers the implemented workflow in approximately 95 seconds. Use this outline for a longer walkthrough with the app version being demonstrated; keep the local simulation banner visible when recording the demo.
+The [expanded walkthrough](demos/README.md) is exactly three minutes, using the following captured scenes. The video keeps a persistent simulation label, including while the app is scrolled to the resolution request. It is an edited screenshot walkthrough, rather than a continuous screen recording or live integration test.
 
 | Time | Show | Explain |
 | --- | --- | --- |
-| 0:00–0:20 | Pipeline board and demo banner | ReleaseStride helps teams choose which GitHub work moves through branch stages. State that this recording uses simulated integrations. |
-| 0:20–0:45 | Work-item cards across stages | Show owners, branch names, and work waiting at different points. Git branch progress is separate from deployment status. |
-| 0:45–1:30 | Select WI-101, prepare its promotion, then Merge & promote | Move selected work forward while other work stays in place. Explain real GitHub reviews/checks using narration or a clearly identified live-repository clip. |
-| 1:30–2:05 | Conflict assigned to owner scenario and role switch | Explain conflict assignment and developer resolution. Load the conflict scenario, submit its simulated resolution as developer, and return to admin for Merge & promote. Keep the simulation banner visible. |
-| 2:05–2:35 | Promotions and Activity history | Show which work moved, the destination, and the recorded actor/events. |
-| 2:35–3:00 | Local demo commands and AWS guide link | Invite viewers to try the local demo and share their release workflow. Mention GitHub, squash-merge, and AWS requirements for a live installation. |
+| 0:00–0:20 | Pipeline overview | Cards connect owners and work branches to ordered Git stages; integrations are simulated. |
+| 0:20–0:40 | Select two, hold one; prepared promotion | Select WI-201 and WI-202 while WI-203 stays behind. |
+| 0:40–0:48 | Readiness panel; silent reading pause | GitHub reviews, required checks and branch protections remain authoritative. |
+| 0:48–1:08 | Selective result; deployment panel | Selected cards advanced. Successful CI does not establish deployment success. |
+| 1:08–1:28 | Shared squash group | Selecting either grouped card includes both items. |
+| 1:28–1:48 | Conflict fixture; developer view | Inspect the simulated invoice conflict and assigned owner. |
+| 1:48–2:08 | Resolution request; developer review | Submit the simulated fix; the developer cannot merge into UAT. |
+| 2:08–2:28 | Administrator merge; resulting board; history | Review, advance, and inspect recorded handoff events. |
+| 2:28–2:48 | First-run checklist; local commands | Try the demo, then follow the AWS and first release guides. |
+| 2:48–3:00 | End card; silent reading pause | Read the commands and guide locations. |
 
-Before publishing, add captions, note the app version, check every visible claim against that version, verify the demo and installation links, and publish the finished video link in the README. Track expanded recordings and screenshots in the [roadmap](../ROADMAP.md).
-
+The [project site](https://naveenila-dev.github.io/release-stride/#demo) includes a video player and full-size screenshot links. Production notes identify the captured source commit and provide a macOS rebuild command using the existing narration. Before recording another version, verify the visible claims, script, captions and local links against that checkout.
 ## Feedback from first teams
 
 For assisted trials, ask a team to demonstrate its last release before setting up ReleaseStride. Record the team's existing branch strategy, release preparation time, approval/conflict handoff, and current tools. During the trial, record setup blockers, completed promotions, time spent, and whether the team chooses it for the next release.
