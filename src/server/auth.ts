@@ -1,3 +1,4 @@
+import { credentialPair } from './sign-in-setup.js';
 import { Auth, type AuthConfig } from '@auth/core';
 import Google from '@auth/core/providers/google';
 import GitHub from '@auth/core/providers/github';
@@ -22,8 +23,8 @@ async function settings(): Promise<AuthConfig> {
     secret: c.authSecret, trustHost: true, basePath: '/api/auth',
     session: { strategy: 'jwt', maxAge: 8 * 60 * 60 },
     providers: [
-      ...(c.googleClientId ? [Google({ clientId: c.googleClientId, clientSecret: c.googleClientSecret, authorization: { params: { scope: 'openid email profile', prompt: 'select_account' } } })] : []),
-      ...(c.githubClientId ? [GitHub({ clientId: c.githubClientId, clientSecret: c.githubClientSecret, authorization: { params: { scope: 'read:user user:email' } } })] : [])
+      ...(credentialPair(c.googleClientId, c.googleClientSecret) === 'present' ? [Google({ clientId: c.googleClientId, clientSecret: c.googleClientSecret, authorization: { params: { scope: 'openid email profile', prompt: 'select_account' } } })] : []),
+      ...(credentialPair(c.githubClientId, c.githubClientSecret) === 'present' ? [GitHub({ clientId: c.githubClientId, clientSecret: c.githubClientSecret, authorization: { params: { scope: 'read:user user:email' } } })] : [])
     ],
     callbacks: {
       async signIn({ user, account, profile }) {

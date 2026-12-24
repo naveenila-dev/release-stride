@@ -1,0 +1,32 @@
+name: Feature proposal
+description: Explain a release workflow or installation improvement.
+title: "Feature: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check existing issues and the roadmap for related work. Describe your workflow using invented examples; omit private repository URLs, emails and customer information. A proposal is not a delivery commitment.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve?
+      description: Who encounters it, when does it happen, and how is it handled today?
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Desired outcome
+      description: Give a concrete example of the resulting behavior and what success would look like.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and constraints
+      description: Include relevant Git provider, branch/merge strategy, dependencies or hosting needs. Mention existing tools or workarounds.
+  - type: textarea
+    id: contribution
+    attributes:
+      label: Related work or contribution
+      description: Link related issues or roadmap items, or describe an example, documentation change or implementation you could help with.

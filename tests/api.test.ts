@@ -8,6 +8,31 @@ async function call(path: string, data?: unknown, role = 'admin', customOrigin =
   return { status: response.status, data: await response.json() };
 }
 const pipelineInput = { name: 'API test', repository: 'test/repo', installationId: 123, members: ['developer@example.com'], stages: [{ name: 'Dev', branch: 'dev' }, { name: 'UAT', branch: 'uat' }, { name: 'Prod', branch: 'main' }] };
+describe('read-only promotion readiness', () => {
+  it('scopes diagnostics to pipeline members and existing records without changing board state', async () => {
+    const { data: pipeline } = await call('/pipelines', pipelineInput);
+    const prefix = `/pipelines/${pipeline.id}`;
+    const { data: item } = await call(prefix + '/items', { key: 'READ-1', title: 'Readiness example work', type: 'task' }, 'developer');
+    const before = (await call(prefix)).data;
+    const readiness = await call(`${prefix}/items/${item.id}/readiness`, undefined, 'developer');
+    expect(readiness.status).toBe(200);
+    expect(readiness.data).toMatchObject({ simulated: true, reviewDecision: 'APPROVED', mergeState: 'CLEAN' });
+    expect((await call(prefix)).data).toEqual(before);
+    expect((await call(`${prefix}/items/missing/readiness`)).status).toBe(404);
+    await call(`${prefix}/advance`, { itemIds: [item.id], sourceIndex: -1 }, 'developer');
+    const advanced = (await call(prefix)).data;
+    expect((await call(`${prefix}/items/${item.id}/readiness`)).status).toBe(409);
+    const job = advanced.promotions[0];
+    expect((await call(`${prefix}/promotions/${job.id}/readiness`, undefined, 'developer')).status).toBe(200);
+    expect((await call(prefix)).data).toEqual(advanced);
+    const { data: other } = await call('/pipelines', { ...pipelineInput, members: ['admin@example.com'] });
+    const otherPrefix = `/pipelines/${other.id}`;
+    expect((await call(`${otherPrefix}/promotions/${job.id}/readiness`, undefined, 'developer')).status).toBe(403);
+    expect((await call(`${otherPrefix}/promotions/${job.id}/readiness`)).status).toBe(404);
+    await save(`P#${pipeline.id}`, `PROMO#${job.id}`, { ...job, prNumber: undefined, status: 'conflict', version: job.version + 1 }, job.version);
+    expect((await call(`${prefix}/promotions/${job.id}/readiness`)).data.error).toContain('submit the resolution');
+  });
+});
 describe('pipeline API workflow', () => {
   it('enforces roles, origin checks, ownership, activation and promotion grouping', async () => {
     expect((await call('/pipelines', pipelineInput, 'developer')).status).toBe(403);
@@ -295,4 +320,12 @@ describe('GitHub reconciliation API', () => {
     expect((await get<GithubState>(pk, 'GITHUB'))?.alerts[0].acknowledgedAt).toBeTruthy();
     expect((await call(prefix)).data.activity.some((a: { message: string }) => a.message.includes('Acknowledged GitHub'))).toBe(true);
   });
+});
+
+it('simulates administrator installation discovery without changing pipelines', async () => {
+  const before = await call('/pipelines');
+  expect(await call('/github/installation', { repository: 'demo/repo' })).toEqual({ status: 200, data: { installationId: 1, simulated: true } });
+  expect((await call('/github/installation', { repository: 'demo/repo' }, 'developer')).status).toBe(403);
+  expect((await call('/github/installation', { repository: 'invalid' })).status).toBe(400);
+  expect(await call('/pipelines')).toEqual(before);
 });

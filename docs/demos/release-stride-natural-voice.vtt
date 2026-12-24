@@ -1,0 +1,37 @@
+WEBVTT
+
+1
+00:00:00.220 --> 00:00:08.270
+Meet Release Stride. It helps your team decide which software changes go into the next update, and see how they're progressing.
+
+2
+00:00:09.270 --> 00:00:16.195
+Think of each card as a feature or a fix. Let's move this one forward, while the other changes stay put.
+
+3
+00:00:19.141 --> 00:00:26.316
+GitHub is where the code lives. In a real project, the team's required reviews and checks still apply.
+
+4
+00:00:27.176 --> 00:00:35.351
+Here it goes into user testing. Release Stride also prepares the next review, so the release manager can keep things moving.
+
+5
+00:00:38.266 --> 00:00:46.816
+Next up is staging, the last preparation stage in this example. Everyone can see what's moving ahead, and what's still waiting.
+
+6
+00:00:49.798 --> 00:00:58.923
+Now it's reached Production. That means the code has reached the final stage. Publishing the updated application is still a separate step.
+
+7
+00:01:02.382 --> 00:01:11.382
+Here's the developer's view. Developers handle their own work, while release managers and administrators have the controls for later stages.
+
+8
+00:01:11.985 --> 00:01:20.460
+Need to check what happened? The history shows which changes moved, where they went, and who moved them. It's a shared record for the team.
+
+9
+00:01:24.057 --> 00:01:33.807
+You can host Release Stride in your own Amazon cloud account. It's open source. This walkthrough uses sample data, with simulated actions.

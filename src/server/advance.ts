@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { AppError, requireActive, requireReleaseManager, validateSelection } from './domain.js';
 import { demo } from './config.js';
+import { orderPromotion } from './dependencies.js';
 import { ensureDevelopmentPullRequest, mergePullRequest } from './github.js';
 import { queuePromotion, recordPromotion } from './promotions.js';
 import { get, list, lock, save, unlock } from './store.js';
@@ -23,9 +24,11 @@ export async function advanceItems(pipeline: Pipeline, user: User, itemIds: stri
       const fresh = await get<Pipeline>('ORG', `PIPELINE#${pipeline.id}`);
       if (!fresh) throw new AppError(404, 'Pipeline not found.');
       requireActive(fresh);
-      const items = await readItems();
+      let items = await readItems();
       if (items.some(item => user.role !== 'admin' && !fresh.releaseManagers?.includes(user.email) && item.ownerEmail !== user.email)) throw new AppError(403, 'Only the owner or a release manager can promote development work.');
       if (items.some(item => item.stageIndex !== 0 || !['in_progress', 'ready'].includes(item.status))) throw new AppError(409, 'Select development work items with an open or merged PR.');
+      items = orderPromotion(await list<WorkItem>(pk, 'ITEM#'), itemIds, 0);
+      itemIds = items.map(item => item.id);
       // Save each successful merge so a later blocked PR cannot lose earlier progress.
       for (const item of items) {
         if (item.status === 'ready') continue;
@@ -47,6 +50,7 @@ export async function advanceItems(pipeline: Pipeline, user: User, itemIds: stri
     }
     if (pending.targetIndex !== sourceIndex + 1 || pending.itemIds.length !== itemIds.length || pending.itemIds.some(id => !itemIds.includes(id))) throw new AppError(409, 'Select the complete group in the active promotion PR before moving it to the next stage.');
     if (pending.status !== 'awaiting_merge' || !pending.prNumber) throw new AppError(409, 'Wait for the promotion PR or resolve its worker/conflict status before promoting.');
+    orderPromotion(await list<WorkItem>(pk, 'ITEM#'), itemIds, pending.targetIndex);
     const sha = demo ? pending.id.padEnd(40, '0').slice(0, 40) : await mergePullRequest(pipeline, pending.prNumber, pipeline.stages[pending.targetIndex].branch, pending.branch);
     await recordPromotion(pipeline, pending, sha, user.email);
     nextIndex = pending.targetIndex + 1;

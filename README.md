@@ -4,15 +4,21 @@ ReleaseStride is an open-source, self-hosted release management app for GitHub r
 
 Built for teams that manage releases across branches such as `integration → uat → staging → main`, ReleaseStride connects work items, pull requests, and release history in one place. GitHub continues to enforce pull request reviews, branch protection, and required checks.
 
-[Quick start](#run-the-working-local-demo) · [AWS deployment guide](docs/aws-deployment.md) · [Architecture and workflow](docs/architecture.md) · [Roadmap](ROADMAP.md) · [MIT license](LICENSE)
+[Quick start](#run-the-working-local-demo) · [Three-minute demo](docs/demos/release-stride-walkthrough.mp4) · [Demo walkthrough](docs/demo-guide.md) · [AWS deployment guide](docs/aws-deployment.md) · [First release checklist](docs/first-release.md) · [Architecture and workflow](docs/architecture.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [MIT license](LICENSE)
+
+ReleaseStride is developed as MIT open-source software. Current priorities are easier installation, repeatable demo scenarios, reliable release operations, and feedback from the first teams using it. See the [roadmap](ROADMAP.md) for planned work, including additional Git providers and optional managed hosting/support.
 
 ## Features
 
+- **First-run checklist:** Administrators can follow provider configuration and a selected pipeline through the first reviewed promotion, with a disposable example and minimal CI workflow.
+- **Deployment tracking:** Inspect environment deployment outcomes and workflow runs for the exact current stage commit, with explicit missing evidence and separate Git progress.
+- **Integration health:** Administrators and pipeline release managers can inspect GitHub App permissions, repository settings, stage branches and signed webhook processing, then download a redacted support report.
 - **GitHub release pipelines:** Configure multiple repositories with 2–8 ordered branch stages and automatically create missing stage branches.
 - **Work item tracking:** Create features, bug fixes, and tasks with an owner, reference key, and automatically numbered development branch.
 - **Selected change promotion:** Promote individual work items or groups using Git cherry-picks and GitHub pull requests.
 - **Conflict resolution:** Assign promotion conflicts to the affected developer and review the resulting resolution pull request.
 - **Pipeline permissions:** Give administrators, pipeline release managers, and developers access appropriate to their responsibilities.
+- **Worker recovery:** Release managers can inspect lock ownership, worker progress/status, and CloudWatch log links; cancellation verifies worker termination before releasing the matching lock.
 - **GitHub reconciliation:** Track external squash merges and surface closed pull requests, missing branches, and unexpected branch movement.
 - **Self-hosted on AWS:** Deploy the React and TypeScript app using AWS CDK, CloudFront, S3, Lambda, DynamoDB, and on-demand CodeBuild workers.
 
@@ -30,11 +36,17 @@ Each stage represents a **Git branch**. Configure application deployment workflo
 Requires Node.js 26+, npm, and Git.
 
 ```bash
+git clone https://github.com/naveenila-dev/release-stride.git
+cd release-stride
 npm ci
 npm run dev
 ```
 
-Open **http://localhost:5173**. The demo starts as an administrator. Use **View as developer** to switch roles. Demo state is in memory and resets when the API restarts. GitHub and AWS operations are simulated only in this local mode; the AWS Lambda entry point cannot enable demo authentication.
+Open **http://localhost:5173**. The demo starts as an administrator. Use **View as developer** to switch roles. Demo state is in memory. Administrators can load/reset scenarios from the demo controls; restarting the API restores the overview. GitHub and AWS operations are simulated only in this local mode; the AWS Lambda entry point cannot enable demo authentication.
+
+A fresh checkout needs no AWS account, GitHub credentials, or sign-in setup to try the demo. Watch the [three-minute narrated walkthrough](docs/demos/release-stride-walkthrough.mp4), or follow the [demo guide](docs/demo-guide.md) for the scenarios, reset instructions, and video chapters. Resettable scenarios demonstrate selecting two items while holding another back, inseparable squash groups, and a conflict assigned to its developer owner. Conflict resolution is simulated through the existing controls; no real Git commands are needed. The edited screenshot walkthrough uses conversational AI narration and labeled simulations. The [recording notes](docs/demos/README.md) include its transcript, captions, and chapters; the [project site](https://naveenila-dev.github.io/release-stride/#demo) embeds the video and links full-size screenshots.
+
+If another session uses the default ports, stop it in its terminal or choose free ports with `API_PORT=3002 APP_URL=http://localhost:5174 npm run dev`. See [port troubleshooting](docs/demo-guide.md#if-a-port-is-already-in-use).
 
 ## What is implemented
 
@@ -54,14 +66,15 @@ Open **http://localhost:5173**. The demo starts as an administrator. Use **View 
 | Conflicts | Detect Git conflicts; admin/release manager sends an in-app resolution request to the affected owner at the target stage |
 | Completion | Promote squash merges the current PR, advances selected cards, and opens the following stage PR |
 | History | Pipeline events, promotions, conflict requests |
+| Deployment tracking | On-demand exact stage-commit environment outcomes, logs and workflow runs; missing evidence remains unknown |
 
 **In Progress is the development column before Integration.** It represents unmerged work item branches, not an extra shared Git branch. Branches start only from the first stage (Integration by default). After GitHub review, Promote squash merges the PR, moves the card into Integration, and prepares its PR into the next stage. Each later Promote moves the card one stage forward and prepares the following PR, stopping at the final configured branch. Release managers control promotions after development. Select multiple cards in a stage to show **Promote selected** and move them together. The card checkbox is on the left and its caret menu offers promotion, GitHub PR review, and development-stage discard. Discard closes open PRs into the first stage, retains the branch and history, and refuses merged work.
 
 **Release managers and administrators can create work on behalf of pipeline members.** Choose the work item owner in the creation form; members awaiting their first sign-in can also be selected. Developers create their own work by default. The selected member owns development actions and conflict requests, while activity records who created the branch. Copy the branch name from its card to share it through your company’s communication channels.
 
-**Pipeline setup creates missing stage branches automatically.** For `integration → uat → staging → main`, it creates `staging` from `main`, `uat` from `staging`, then `integration` from `uat`. Existing branches keep their current heads. The final branch (for example `main`) must exist as the base. If setup partially fails, existing and newly created branches are retained so you can retry.
+**Pipeline setup creates missing stage branches automatically.** For `integration → uat → staging → main`, it creates `staging` from `main`, `uat` from `staging`, then `integration` from `uat`. Existing branches keep their current heads. The final branch (for example `main`) must exist as the base. Use **Find App installation** with owner/repository to fill the installation ID, or enter it manually. This administrator-only lookup reads access without installing the App; demo results are simulated. Setup errors explain how to repair repository App credentials, installation selection, permissions and failed branch reads. Repository identity and complete squash-only settings are verified before creating branches. If setup partially fails, existing and newly created branches are retained so you can retry.
 
-**A stage represents a Git branch.** This version records Git promotion, not successful application deployment to an environment. Add deployment and environment approval workflows in each connected repository. A merged PR does not by itself mean an environment was deployed successfully.
+**A stage represents a Git branch.** The board records Git promotion; **Check deployments** separately shows recorded environment outcomes for the exact current stage commit. Configure deployment and environment approval workflows in each connected repository. A merged PR does not by itself mean an environment was deployed successfully.
 
 New branches use an app-wide sequence: `work/000001`, `work/000002`, and so on. Reference keys remain independent and may repeat. DynamoDB allocates numbers atomically across pipelines, including pipelines sharing a repository. Failed attempts can leave gaps; numbers are never reused and expand beyond six digits when needed. Existing branch names are preserved.
 
@@ -78,51 +91,49 @@ New branches use an app-wide sequence: `work/000001`, `work/000002`, and so on. 
 
 This fits a small personal-account deployment without an always-on database, container service, load balancer, or NAT gateway. Storage, Secrets Manager, backups, logs, requests, and builds can still incur charges.
 
-## Deploy dev, QA, staging, and production
+## Install ReleaseStride in your AWS account
 
-Use the [four-environment setup guide](docs/aws-environments.md) for branch-specific AWS stacks, bootstrap/deployment scripts, GitHub Actions, and staging/production approvals. The existing single-stack deployment below remains available for older installations.
+To install ReleaseStride for your team, use the [AWS deployment guide](docs/aws-deployment.md). The default stack is **`ReleaseStride`** and its configuration secret is **`release-stride/config`**. Use your existing AWS profile for the intended account: replace `your-existing-profile` below with its local name. The profile name is independent of the installation's branding. The examples use **`ap-southeast-2`**; choose your deployment region.
 
-## Deploy to your personal AWS account
-
-Use the complete [AWS deployment guide](docs/aws-deployment.md). The examples use an AWS CLI profile named **`git-pipeline`** and the **`ap-southeast-2`** region. Configure that profile for your account and choose your deployment region.
-
-The order is: validate your profile → build/test → create configuration secret → bootstrap CDK → deploy → configure OAuth and the GitHub App → create your first pipeline.
+Use the guided installer after cloning and installing dependencies (Node.js 26+, npm 11+, Git 2+, AWS CLI v2):
 
 ```bash
-export AWS_PROFILE=git-pipeline
-export AWS_REGION=ap-southeast-2
-aws sts get-caller-identity --profile git-pipeline
 npm ci
-npm run typecheck
-npm test
-npm run build
-npm run configure -- --admin-email you@company.com --google-domain company.com
-npx cdk bootstrap --profile git-pipeline
-npm run deploy
+export AWS_PROFILE=your-existing-profile
+export AWS_REGION=ap-southeast-2
+npm run install:aws -- --admin-email you@company.com
+npm run install:aws -- --apply --admin-email you@company.com
 ```
 
-Replace the example email and domain. Provider credentials are configured using the callback URLs printed after deployment. The deployment guide covers those required steps and repository rules.
+The first command checks prerequisites, account/region, configuration, bootstrap state, and callback origins without changing AWS resources. Review its target before using `--apply`, which checks and builds the app, creates missing configuration, bootstraps CDK, and deploys. Existing configuration is preserved on retries. Deployment creates chargeable AWS resources; cleanup retains data and configuration. See the [guided installation](docs/aws-deployment.md#guided-installation-recommended) for permissions, costs, cleanup, and manual alternatives.
+
+After deployment, follow steps 5–8 of the guide to configure sign-in and GitHub repository access using the printed callback URLs. Open **First-run checklist** as administrator and follow the [first release walkthrough](docs/first-release.md), including its disposable example repository and minimal CI workflow. The checklist reads configuration and stored progress; provider registration and webhook delivery still require manual verification.
+
+For a new repository GitHub App, run `npm run register:github -- --organization YOUR_ORG` to preview the target and permissions, then add `--apply` to review creation in GitHub and store the generated credentials directly in Secrets Manager. Omit `--organization` for personal repositories. The helper preserves sign-in configuration and refuses to replace existing App credentials. Installing the App on selected repositories and verifying webhooks remain manual. See [guided GitHub App registration](docs/aws-deployment.md#guided-github-app-registration) for AWS permissions, local-browser requirements and recovery.
+
+The checklist also shows per-provider sign-in credential diagnostics, callback-origin checks, and recovery guidance for verified-email admission. Incomplete providers are omitted from sign-in; one complete provider is sufficient. These read-only checks do not validate credentials with Google or GitHub. See [setup diagnostics and lockout recovery](docs/aws-deployment.md#8-prepare-a-repository-and-create-a-pipeline).
 
 ## Development and checks
 
 ```bash
-npm run typecheck
-npm test
-npm run build
-CDK_DEFAULT_ACCOUNT=111111111111 CDK_DEFAULT_REGION=us-east-1 npm run synth -- --no-lookups --quiet
+npm run check
 ```
 
-The dummy account number is for offline template validation only. Use your real profile for deployment.
+This runs type checking, application and deployment-script tests, production builds, and offline template validation for the standard installation and four named environments. Every pull request runs the same checks without AWS credentials or deployment secrets. Offline synthesis uses a dummy account and ignores inherited AWS access. See [Contributing](CONTRIBUTING.md#verify-the-change) for individual commands; live deployment and provider verification remain separate.
 
 Tests cover pipeline-scoped delegation, admin grants, branding access, concurrent branch numbering, development discard, authorization, origin validation, deactivation, work item readiness, promotion grouping, owner conflict assignment, and actual Git cherry-pick isolation/conflicts in temporary repositories. Local HTTP checks can verify the demo API. Live OAuth and AWS/GitHub integration require your provider registrations and deployment.
 
 For real AWS-backed local development, copy `.env.example` to `.env`, set `DEMO_MODE=false`, supply deployed resource names, and register the localhost OAuth callbacks separately. Set `appUrl` only for the deployed site; local requests use `APP_URL` from `.env`.
 
+Maintainers developing and releasing ReleaseStride itself across `dev → qa → stage → main` can use the [four-environment development and release guide](docs/aws-environments.md). It covers separate AWS installations, GitHub Actions, and staging/production approvals for this repository.
+
+Versioned source releases use the [release checklist](docs/releases.md), including supported runtimes, compatibility/upgrade notes and a tag workflow that prepares a draft after clean-checkout checks. Publication and live installation verification remain manual.
+
 ## First-version boundaries
 
 - GitHub.com is the repository provider. Issue keys are entered manually; Jira/GitHub Issues synchronization is not included.
-- Repository settings must allow **squash merging only**. Configure branch protection, reviews, and required CI checks in GitHub. The app does not merge PRs or bypass those rules.
-- Work items promoted together share a squash commit and must continue together in later stages. Select them in the intended dependency order. Semantic dependency detection is not included.
+- Repository settings must allow **squash merging only**. Configure branch protection, reviews, and required CI checks in GitHub. Promote merges PRs through the GitHub API after those rules are satisfied.
+- Work items promoted together share a squash commit and must continue together in later stages. The board labels promotion groups with their reference keys and selects or deselects the whole group when you toggle any member. Card promotion actions also include the whole group. Active promotion PRs are grouped before they merge. Search hides cards without removing them from the selection; the selection summary lists all selected keys and the number hidden by search. Declared work-item dependencies are enforced and ordered as described below. Semantic dependency detection is not included.
 - One active promotion per pipeline; this personal-account deployment runs one CodeBuild worker at a time across pipelines. A promotion holds its lock until completed or canceled.
 - Conflicts create in-app requests. Email, Slack, and GitHub notification delivery are not included.
 - PR creation uses signed GitHub push webhooks. Each Promote action merges the current PR and queues the following stage PR automatically. GitHub can block merges pending required reviews, checks, or conflict resolution; resolve the blocker and retry Promote. Failed webhook deliveries can be redelivered in GitHub; the next push also retries PR discovery/creation.
@@ -135,6 +146,18 @@ For real AWS-backed local development, copy `.env.example` to `.env`, set `DEMO_
 See [architecture and workflow](docs/architecture.md), [AWS setup and recovery](docs/aws-deployment.md), and [validation notes](docs/validation.md).
 
 For failed branch creation, discard retains any existing remote PRs because the branch may belong to another change. The app checks all matching PR pages for merged work before discarding.
+
+## Work item dependencies
+
+Choose **Required work items** when creating a work item, or **More actions → Edit dependencies** on an In Progress card. Owners and release managers can edit up to 20 direct prerequisites from the same pipeline before the first development merge. Existing records without dependencies remain independent. Missing, failed or discarded references, self-dependencies, duplicate IDs and dependency cycles are rejected. Dependency edits use saved versions and the pipeline lock; close and reopen a stale form before retrying.
+
+Each declared prerequisite must have recorded merged Git progress at or beyond the destination, or be selected with the dependent item from the immediately preceding column. The board shows prerequisite keys and destination blockers. Selecting a dependent item includes its eligible transitive prerequisites and their complete squash/PR groups, including cards hidden by search. Items owned by another developer require a release manager to promote them together. Deselecting a prerequisite also deselects dependents that require it; other prerequisites can remain selected. Promotions still support at most 20 items, so advance prerequisites separately when necessary.
+
+The API and Git worker order prerequisites before dependents and keep each shared squash commit indivisible. Conflicting ordering between shared groups blocks preparation for review. GitHub reviews and checks remain required for each development PR and the resulting promotion PR. Successful development merges are saved individually; if a later merge or preparation of the following stage is blocked, those cards remain ready and a release manager can resume with the required items.
+
+Dependencies describe declared Git prerequisites, not semantic correctness or deployed application compatibility. Declare them before merging; editing is frozen after the first merge. If a prerequisite is discarded before merging, edit its dependents to remove or replace the reference. Reviews must verify manually resolved code and undeclared dependencies. Direct merges made outside ReleaseStride are still reconciled as observed Git history; these app checks cannot prevent external merges or repair already merged changes.
+
+Deploy the API, frontend and worker together. No data migration or additional GitHub/AWS permissions are needed; stored dependency IDs are additive and scoped to the pipeline. Older application versions do not enforce them, so do not mix versions or roll back enforcement without reviewing dependent releases.
 
 ## Develop from VS Code or Cursor
 
@@ -164,7 +187,25 @@ Below the table, **Add new members** accepts an email or GitHub username. Both u
 The **+** button in the **In Progress** column creates a new work item using the same form as **New work item**. It is disabled while the pipeline is inactive or an action is running.
 
 
-### GitHub reconciliation and drift alerts
+### Promotion readiness
+
+Use **Check promotion readiness** in a development card's actions or **Check readiness** in Promotions to inspect the PR without merging it. The panel shows GitHub's review decision, conflicts and merge state, individual checks with result links, and the next action to take. It identifies the exact head commit and snapshot time; **Refresh readiness** reads the latest state. Pipeline members can view diagnostics; promotion permissions remain unchanged.
+
+GitHub's merge rules remain authoritative. Optional checks are included and are not treated as required by ReleaseStride. Missing checks, unknown mergeability, and additional requirements such as unresolved conversations are explained with guidance to inspect the PR merge box. A snapshot does not guarantee a merge; GitHub checks rules again when Promote runs. Diagnostics read up to 500 checks and explicitly warn if more remain. No PR is created by checking readiness. Demo mode returns clearly labeled simulated results.
+
+The GitHub App needs **Checks: Read-only** and **Commit statuses: Read-only**, alongside existing Pull requests access. Approve updated permissions on existing installations. Failures show a retryable permissions diagnostic without upstream credential details. Review and merge states come from [GitHub's pull request API](https://docs.github.com/en/graphql/reference/pulls).
+
+## Deployment tracking
+
+Open **Pipeline details → Check deployments** as any pipeline member. Select a stage and use **Refresh deployments** to inspect its current branch commit, environment deployment outcomes (deploying, deployed, deployment failed, inactive, or unknown), environment/log links, and exact-commit workflow runs. The board's final-stage count records Git progress only.
+
+The view reads GitHub on demand and rechecks the branch head before returning a snapshot. It shows the latest inspected deployment attempt per environment for that exact commit, so an earlier success cannot mask a failed retry. All environments reported for that commit are shown without assuming a stage-to-environment mapping. Workflow success alone never establishes deployment success. No evidence, missing statuses, and permission failures remain explicitly unknown. A deployment record reports an outcome for that commit; it does not verify the version currently serving traffic or account for subsequent rollbacks. The view does not retain deployment history in ReleaseStride.
+
+Grant the GitHub App **Deployments: Read-only** and **Actions: Read-only**, then approve both on existing installations. Your delivery system must report [GitHub deployments and statuses](https://docs.github.com/en/rest/deployments/deployments); workflows without deployment records show only workflow results. [Workflow runs](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-repository) are filtered by branch and commit. Reads inspect up to 10 recent deployment attempts and 20 workflow runs; larger results are labeled partial. Use GitHub for full history. Local demo outcomes are labeled simulated and make no GitHub requests.
+
+## GitHub reconciliation and drift alerts
+
+Open **Pipeline details → Check GitHub integration** as administrator or pipeline release manager for read-only checks of installation access, approved permissions, event subscriptions, webhook callback/JSON/SSL settings, squash-only settings and configured stage branches. The webhook callback is compared with configured `appUrl`; Active and successful delivery still require verification. The panel shows the latest recorded matching signed event separately from the reconciliation snapshot and explains failed or unconfirmed processing. **Download redacted report** exports check results and timestamps without repository names, branch names, people, installation IDs, URLs, event payloads or credentials. Demo results are labeled simulated. See [integration health and recovery](docs/aws-deployment.md#integration-health-and-diagnostic-reports).
 
 Signed **Push**, **Pull request**, and **Branch or tag deletion** webhooks reconcile active pipelines against live GitHub state. Squash merges made directly in GitHub advance development cards or complete the matching promotion and release its lock. Reconciliation verifies repository, PR branches, single-parent squash commits, and continued presence on the target stage before updating cards. It does not queue another stage automatically; select the ready cards and Promote to continue.
 

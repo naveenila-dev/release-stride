@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { getEnvironment } from '../deployment/environments.mjs';
+import { DEFAULT_INSTALLATION, getEnvironment } from '../deployment/environments.mjs';
 
 export async function configure(args = process.argv.slice(2)) {
   const { values } = parseArgs({ args, options: {
@@ -16,7 +16,7 @@ export async function configure(args = process.argv.slice(2)) {
   if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
     throw new Error('Use: npm run configure -- [--environment dev|qa|stage|prod] --admin-email you@company.com [--google-domain company.com]');
   }
-  const secretName = environment?.secretName ?? 'git-pipeline/config';
+  const secretName = environment?.secretName ?? DEFAULT_INSTALLATION.secretName;
   const client = new SecretsManagerClient({ region: process.env.AWS_REGION || environment?.region });
   try {
     await client.send(new DescribeSecretCommand({ SecretId: secretName }));
@@ -25,7 +25,7 @@ export async function configure(args = process.argv.slice(2)) {
     if (error.name !== 'ResourceNotFoundException') throw error;
     await client.send(new CreateSecretCommand({
       Name: secretName,
-      Description: `ReleaseStride ${values.environment ?? 'legacy'} OAuth and GitHub App configuration`,
+      Description: `ReleaseStride${environment ? ` ${environment.name}` : ''} OAuth and GitHub App configuration`,
       SecretString: JSON.stringify({
         appUrl: '', authSecret: randomBytes(48).toString('base64url'), adminEmails: [email], allowedEmails: [],
         allowedGoogleDomain: values['google-domain'], googleClientId: '', googleClientSecret: '',

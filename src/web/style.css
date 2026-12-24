@@ -170,6 +170,17 @@ main{margin:0;width:100%;min-width:0}
 .work-card .card-error{font-size:12px;line-height:1.5;margin:0 0 7px}
 .work-card .card-promote{display:block;margin:5px 0 0 auto;padding:3px 0;font-size:12px}
 .stage-items{gap:10px}
+.promotion-group{display:grid;gap:4px;margin:0 0 10px;padding:8px;border:1px solid #c9d8f1;border-radius:6px;background:#f1f6ff;color:#354f79;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.promotion-selection{padding:8px 12px;margin:0;font-size:12px;line-height:1.5;color:#354f79;overflow-wrap:anywhere}
+.readiness-panel{line-height:1.6;overflow-wrap:anywhere}
+.readiness-panel dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:16px 0}
+.readiness-panel dt{font-weight:600}
+.readiness-panel dd{margin:0}
+.readiness-panel ul{padding-left:20px}
+.readiness-checks{list-style:none;padding:0!important;max-height:300px;overflow:auto}
+.readiness-checks li{display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.readiness-checks .item-status{flex-shrink:0}
+.readiness-checks small{display:block;color:#65758c}
 
 /* Detailed creation guidance is available on demand. */
 .work-item-guidance{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;color:#65758c;font-size:13px;line-height:1.5;margin-bottom:16px}
@@ -181,3 +192,27 @@ main{margin:0;width:100%;min-width:0}
 .work-item-help-content[hidden]{display:none}
 .work-item-help-content strong{color:#26334a;font-size:14px}
 .work-item-help-content p{margin:8px 0 0}
+
+.demo-controls{background:#f4f7ff;border-bottom:1px solid #dee8fb;padding:12px 16px;color:#395787;font-size:13px;line-height:1.6}
+.demo-scenario-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.demo-scenario-actions label{font-weight:600}
+.demo-scenario-actions select{width:auto;max-width:100%;padding:7px 10px}
+.demo-scenario-actions .button{font-size:13px;padding:7px 10px}
+.demo-controls [role=alert]{color:#a13a30}
+@media(max-width:760px){.demo-banner{flex-wrap:wrap}.demo-controls{padding:12px 18px}.demo-scenario-actions select{width:100%}}
+
+.onboarding{line-height:1.7;font-size:14px}
+.onboarding>p,.onboarding h3{margin:12px 0}
+.onboarding-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:16px 0}
+.onboarding-actions a{color:var(--blue);text-decoration:underline}
+.onboarding-steps{padding-left:24px}.onboarding-steps>li{padding:10px 0;border-bottom:1px solid var(--line)}
+.onboarding-steps h3{font-size:15px}.onboarding-steps p{margin:8px 0}.onboarding dd{margin:0 0 10px;overflow-wrap:anywhere}.onboarding li{margin-bottom:8px}
+.heading-actions{flex-wrap:wrap}
+
+.worker-recovery{line-height:1.7;font-size:14px}.worker-recovery p{margin:12px 0}.worker-recovery dl{margin:16px 0}.worker-recovery dt{font-weight:600}.worker-recovery dd{margin:0 0 10px;overflow-wrap:anywhere}.worker-recovery a{color:var(--blue);text-decoration:underline}.worker-recovery li{margin-bottom:10px}
+/* Keep prerequisite controls readable in both the work form and narrow cards. */
+.dependency-picker { border: 1px solid var(--border, #d6dce5); border-radius: 8px; padding: 12px; margin: 16px 0; max-height: 300px; overflow-y: auto; }
+.dependency-picker label { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0; }
+.dependency-picker input[type="checkbox"] { width: auto; flex: 0 0 auto; margin: 3px 0 0; }
+.dependency-summary { font-size: 12px; overflow-wrap: anywhere; }
+.dependency-summary p { margin: 6px 0; }

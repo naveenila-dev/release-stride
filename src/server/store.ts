@@ -66,3 +66,19 @@ export async function nextWorkItemNumber(): Promise<number> {
   if (!Number.isSafeInteger(value) || value < 1) throw new AppError(503, 'Could not allocate a work item number.');
   return value;
 }
+
+// Only the credential-free local runtime may replace its in-memory simulation.
+export function replaceDemoState(writes: Write[], workItemCount: number, promotionLock?: string) {
+  if (!demo) throw new AppError(404, 'Route not found.');
+  const replacement = new Map<string, any>();
+  for (const write of writes) replacement.set(key(write.pk, write.sk), structuredClone(write));
+  replacement.set(key('ORG', 'COUNTER#WORK_ITEM'), { value: workItemCount });
+  if (promotionLock) replacement.set(key('P#demo', 'LOCK'), { owner: promotionLock });
+  memory.clear();
+  for (const [id, value] of replacement) memory.set(id, value);
+}
+
+export async function lockOwner(pk: string): Promise<string | undefined> {
+  const record = demo ? memory.get(key(pk, 'LOCK')) : (await client.send(new GetCommand({ TableName: table(), Key: { pk, sk: 'LOCK' }, ConsistentRead: true }))).Item;
+  return typeof record?.owner === 'string' ? record.owner : undefined;
+}
