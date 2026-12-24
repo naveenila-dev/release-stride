@@ -1,10 +1,10 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { IntegrationHealth, Pipeline } from '../src/shared/types.js';
-const mocks = vi.hoisted(() => ({ config: vi.fn(), get: vi.fn(), app: vi.fn(), repo: vi.fn(), branch: vi.fn(), role: 'admin', email: 'manager@example.com' }));
+const mocks = vi.hoisted(() => ({ config: vi.fn(), get: vi.fn(), app: vi.fn(), repo: vi.fn(), webhook: vi.fn(), branch: vi.fn(), role: 'admin', email: 'manager@example.com' }));
 vi.mock('../src/server/config.js', () => ({ demo: false, config: mocks.config }));
 vi.mock('../src/server/store.js', async original => ({ ...await original<typeof import('../src/server/store.js')>(), get: mocks.get }));
 vi.mock('../src/server/auth.js', () => ({ currentUser: async () => ({ id: 'user', email: mocks.email, role: mocks.role }), authRoute: vi.fn() }));
-vi.mock('@octokit/rest', () => ({ Octokit: class { apps = { getInstallation: mocks.app }; repos = { get: mocks.repo, getBranch: mocks.branch }; } }));
+vi.mock('@octokit/rest', () => ({ Octokit: class { apps = { getInstallation: mocks.app, getWebhookConfigForApp: mocks.webhook }; repos = { get: mocks.repo, getBranch: mocks.branch }; } }));
 import { integrationHealth } from '../src/server/integration-health.js';
 import { api } from '../src/server/api.js';
 const pipeline: Pipeline = { id: 'private-pipeline', name: 'private-name', repository: 'private-owner/private-repo', installationId: 12345, stages: [{ name: 'Internal', branch: 'private-dev' }, { name: 'Production', branch: 'private-main' }], members: ['manager@example.com'], releaseManagers: ['manager@example.com'], active: false, createdAt: '', version: 1 };
@@ -12,7 +12,8 @@ const read = () => integrationHealth(pipeline);
 const check = (data: IntegrationHealth, id: string) => data.checks.find(row => row.id === id)!;
 beforeEach(() => {
   vi.resetAllMocks(); mocks.role = 'admin'; mocks.email = 'manager@example.com';
-  mocks.config.mockResolvedValue({ githubAppId: 'private-app', githubPrivateKey: 'private-key', githubWebhookSecret: 'private-secret', githubClientSecret: 'private-oauth' });
+  mocks.config.mockResolvedValue({ appUrl: 'https://private-app.example.com', githubAppId: 'private-app', githubPrivateKey: 'private-key', githubWebhookSecret: 'private-secret', githubClientSecret: 'private-oauth' });
+  mocks.webhook.mockResolvedValue({ data: { url: 'https://private-app.example.com/api/webhooks/github', content_type: 'json', insecure_ssl: '0', secret: 'private-masked-secret' } });
   mocks.app.mockResolvedValue({ data: { suspended_at: null, permissions: { contents: 'write', pull_requests: 'write', administration: 'write', metadata: 'read', checks: 'read', statuses: 'read' }, events: ['push', 'pull_request', 'delete'] } });
   mocks.repo.mockResolvedValue({ data: { full_name: pipeline.repository, archived: false, disabled: false, allow_squash_merge: true, allow_merge_commit: false, allow_rebase_merge: false } });
   mocks.branch.mockResolvedValue({ data: { commit: { sha: 'private-commit' } } });
@@ -28,6 +29,9 @@ it('checks approved installation permissions and every configured branch with bo
   expect(check(data, 'permission-deployments').status).toBe('warning');
   expect(check(data, 'permission-actions').status).toBe('warning');
   expect(mocks.app).toHaveBeenCalledWith({ installation_id: 12345, request: { timeout: 4000 } });
+  expect(mocks.webhook).toHaveBeenCalledWith({ request: { timeout: 4000 } });
+  for (const id of ['webhook-url', 'webhook-format', 'webhook-ssl']) expect(check(data, id).status).toBe('passed');
+  expect(check(data, 'webhook-url').detail).toContain('does not prove delivery');
   expect(mocks.branch.mock.calls.map(([arg]) => arg.branch)).toEqual(['private-dev', 'private-main']);
   expect(mocks.branch.mock.calls.every(([arg]) => arg.request.timeout === 4000)).toBe(true);
   expect(check(data, 'webhook-delivery')).toMatchObject({ status: 'unknown', detail: expect.stringContaining('Manual reconciliation does not prove') });
@@ -41,6 +45,57 @@ it('recognizes approved deployment tracking permissions', async () => {
   expect(check(data, 'permission-actions').status).toBe('passed');
 });
 
+it.each([
+  'https://private-other.example.com/api/webhooks/github',
+  'http://private-app.example.com/api/webhooks/github',
+  'https://private-app.example.com/api/webhooks/github/',
+  'https://private-app.example.com/api/webhooks/github?private-token=secret',
+  'https://private-app.example.com/api/auth/callback/github',
+  ''
+])('requires the exact webhook callback and redacts a mismatching URL (%s)', async url => {
+  mocks.webhook.mockResolvedValue({ data: { url, content_type: 'json', insecure_ssl: '0', secret: 'private-secret' } });
+  const data = await read();
+  expect(check(data, 'webhook-url')).toMatchObject({ status: 'failed', detail: expect.stringContaining('one webhook URL shared by its installations') });
+  expect(check(data, 'webhook-format').status).toBe('passed');
+  expect(check(data, 'webhook-delivery').status).toBe('unknown');
+  expect(JSON.stringify(data)).not.toContain('private-');
+});
+
+it.each(['', undefined, 'private-invalid', 'ftp://private-app.example.com', 'https://private-app.example.com/', 'https://private-app.example.com/path', 'https://private-app.example.com?token=secret', 'https://user:password@private-app.example.com'])('does not infer a callback match from invalid appUrl (%s)', async appUrl => {
+  mocks.config.mockResolvedValue({ ...(await mocks.config()), appUrl });
+  const data = await read();
+  expect(check(data, 'webhook-url')).toMatchObject({ status: 'unknown', detail: expect.stringContaining('Set appUrl in Secrets Manager') });
+  expect(check(data, 'webhook-format').status).toBe('passed');
+  expect(JSON.stringify(data)).not.toContain('private-');
+});
+
+it('identifies incompatible webhook format and disabled SSL verification without changing settings', async () => {
+  mocks.webhook.mockResolvedValue({ data: { url: 'https://private-app.example.com/api/webhooks/github', content_type: 'form', insecure_ssl: 1 } });
+  const data = await read();
+  expect(check(data, 'webhook-url').status).toBe('passed');
+  expect(check(data, 'webhook-format')).toMatchObject({ status: 'failed', detail: expect.stringContaining('application/json') });
+  expect(check(data, 'webhook-ssl')).toMatchObject({ status: 'failed', detail: expect.stringContaining('Enable SSL verification') });
+  expect(mocks.webhook).toHaveBeenCalledTimes(1);
+});
+
+it.each(['0', 0, '1', 1, undefined, 'unexpected'])('handles SSL setting %s without treating unknown values as safe', async insecure_ssl => {
+  mocks.webhook.mockResolvedValue({ data: { insecure_ssl } });
+  const data = await read();
+  expect(check(data, 'webhook-ssl').status).toBe(insecure_ssl === '0' || insecure_ssl === 0 ? 'passed' : insecure_ssl === '1' || insecure_ssl === 1 ? 'failed' : 'unknown');
+  expect(check(data, 'webhook-url').status).toBe('unknown');
+  expect(check(data, 'webhook-format').status).toBe('unknown');
+});
+
+it.each([401, 403, 404, 429, 500])('retains independent health results when webhook configuration is unavailable (%s)', async status => {
+  mocks.webhook.mockRejectedValue({ status, message: 'private-token', response: { data: { secret: 'private-secret' } } });
+  const data = await read();
+  for (const id of ['webhook-url', 'webhook-format', 'webhook-ssl']) {
+    expect(check(data, id)).toMatchObject({ status: 'unknown', detail: expect.stringContaining('Manually verify') });
+  }
+  for (const id of ['installation', 'repository', 'branch-1', 'branch-2']) expect(check(data, id).status).toBe('passed');
+  expect(JSON.stringify(data)).not.toContain('private-');
+});
+
 it('does not contact GitHub for missing credentials and distinguishes OAuth from repository access', async () => {
   mocks.config.mockResolvedValue({ githubClientId: 'oauth', githubClientSecret: 'secret' });
   const data = await read();
@@ -48,7 +103,7 @@ it('does not contact GitHub for missing credentials and distinguishes OAuth from
   expect(check(data, 'credentials').detail).toContain('OAuth sign-in');
   expect(check(data, 'webhook-secret').status).toBe('failed');
   expect(check(data, 'github-access').status).toBe('unknown');
-  expect(mocks.app).not.toHaveBeenCalled(); expect(mocks.repo).not.toHaveBeenCalled();
+  expect(mocks.app).not.toHaveBeenCalled(); expect(mocks.repo).not.toHaveBeenCalled(); expect(mocks.webhook).not.toHaveBeenCalled();
 });
 
 it('reports suspension, reduced grants and missing event subscriptions without treating them as healthy', async () => {
@@ -66,6 +121,7 @@ it.each([401, 404, 429, 500])('keeps independent results and redacts upstream in
   const data = await read();
   expect(check(data, 'installation').status).toBe([401, 404].includes(status) ? 'failed' : 'unknown');
   expect(check(data, 'repository').status).toBe('passed');
+  expect(check(data, 'webhook-url').status).toBe('passed');
   expect(JSON.stringify(data)).not.toContain('private-');
 });
 
@@ -127,6 +183,7 @@ it('enforces pipeline-scoped manager access before any GitHub read, including in
   mocks.email = 'member@example.com';
   expect((await request()).status).toBe(403);
   expect(mocks.app).not.toHaveBeenCalled();
+  expect(mocks.webhook).not.toHaveBeenCalled();
   mocks.email = 'manager@example.com';
   const response = await request();
   expect(response.status).toBe(200);
