@@ -68,6 +68,8 @@ Deployment tests include guided-installer checks with simulated CLI responses. `
 
 The **Contributor checks** workflow runs on all pull requests, including forks, with read-only repository permission and no deployment environment, AWS role, or deployment secrets. The separate **AWS environments** workflow reruns the same checks on pushes to release branches before its deployment job can request environment access. Keep the **Checks** status required in branch protection. Live GitHub/AWS verification remains separate; synthesis is not proof that a live integration works. See the [environment guide](docs/aws-environments.md) for deployment and approval requirements.
 
+For a versioned source release, follow the [release checklist](docs/releases.md). The tag workflow checks version agreement and release notes, reruns the full checks from a clean checkout, and prepares a draft for maintainer review. Publication requires the documented live checks and verified private vulnerability reporting route.
+
 For documentation-only changes, check the instructions, commands and relative links you changed; application tests are generally unnecessary. Report the checks you actually ran and any live integration or browser checks still needed. Do not describe a simulated demo as a live GitHub/AWS test.
 
 ## Open a pull request

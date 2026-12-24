@@ -127,6 +127,8 @@ For real AWS-backed local development, copy `.env.example` to `.env`, set `DEMO_
 
 Maintainers developing and releasing ReleaseStride itself across `dev → qa → stage → main` can use the [four-environment development and release guide](docs/aws-environments.md). It covers separate AWS installations, GitHub Actions, and staging/production approvals for this repository.
 
+Versioned source releases use the [release checklist](docs/releases.md), including supported runtimes, compatibility/upgrade notes and a tag workflow that prepares a draft after clean-checkout checks. Publication and live installation verification remain manual.
+
 ## First-version boundaries
 
 - GitHub.com is the repository provider. Issue keys are entered manually; Jira/GitHub Issues synchronization is not included.

@@ -27,7 +27,8 @@
     "setup:github": "node scripts/setup-github-environments.mjs",
     "register:github": "node scripts/register-github-app.mjs",
     "test:deployment": "node --test tests/*.test.mjs",
-    "install:aws": "node scripts/install.mjs"
+    "install:aws": "node scripts/install.mjs",
+    "release:check": "node scripts/check-release.mjs"
   },
   "repository": {
     "type": "git",
