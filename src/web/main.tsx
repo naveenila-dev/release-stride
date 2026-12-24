@@ -1,4 +1,5 @@
 import { PipelineForm } from './pipeline-setup';
+import { UserAccessList } from './user-access';
 import { canPromoteGroup, promotionGroup, promotionSelection, requiredPromotionSelection, togglePromotionSelection } from './promotion';
 import { DependenciesForm, DependencyPicker, DependencySummary } from './dependencies';
 import { ReadinessPanel } from './readiness';
@@ -10,11 +11,13 @@ import { demoScenarios, type DemoScenario } from '../shared/demo';
 import { memberUpdate } from './members';
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { Board, Pipeline, Promotion, User, RegisteredUser, Organization, MemberCandidate, RepositoryCollaborator, CollaboratorPage } from '../shared/types';
+import type { Board, Pipeline, Promotion, User, RegisteredUser, Organization, MemberCandidate, RepositoryCollaborator, CollaboratorPage, UserDirectoryEntry, UserAccessAction } from '../shared/types';
 import './style.css';
 async function request<T>(path: string, data?: unknown): Promise<T> {
   const response = await fetch(`/api${path}`, { credentials: 'same-origin', ...(data !== undefined ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) } : {}) });
-  const json = await response.json(); if (!response.ok) throw new Error(json.error || 'Request failed'); return json;
+  const json = await response.json();
+  if (response.status === 401) window.dispatchEvent(new Event('session-expired'));
+  if (!response.ok) throw new Error(json.error || 'Request failed'); return json;
 }
 type Dialog = { type: 'dependencies'; id: string } | { type: 'deployments' } | { type: 'integration-health' } | { type: 'worker-recovery' } | { type: 'onboarding' } | { type: 'readiness'; endpoint: string } | { type: 'pipeline' } | { type: 'profile' } | { type: 'setup' } | { type: 'discard'; id: string; key: string } | { type: 'item' } | { type: 'conflict'; job: Promotion } | null;
 function CopyBranch({ branch }: { branch: string }) {
@@ -56,6 +59,7 @@ function DemoControls({ admin, busy }: { admin: boolean; busy: boolean }) {
 }
 function App() {
   const [identity, setIdentity] = useState<{ user: User; demo: boolean } | null>(null), [loaded, setLoaded] = useState(false);
+  const [demoRuntime, setDemoRuntime] = useState(false);
   const [pipelines, setPipelines] = useState<Pipeline[]>([]), [selectedPipeline, setSelectedPipeline] = useState('');
   const currentPipeline = useRef(selectedPipeline); currentPipeline.current = selectedPipeline;
   const [board, setBoard] = useState<Board | null>(null), [selected, setSelected] = useState<string[]>([]);
@@ -64,13 +68,21 @@ function App() {
   const [organization, setOrganization] = useState<Organization>({ name: 'ReleaseStride', logoUrl: '', version: 0 });
   const organizationName = organization.name.trim() || 'ReleaseStride';
   const admin = identity?.user.role === 'admin';
+  useEffect(() => {
+    const expire = () => { setIdentity(null); setBoard(null); setPipelines([]); setSelectedPipeline(''); setSelected([]); setDialog(null); };
+    window.addEventListener('session-expired', expire);
+    return () => window.removeEventListener('session-expired', expire);
+  }, []);
   const refresh = useCallback(async () => {
+    const nextIdentity = await request<{ user: User; demo: boolean }>('/me');
+    if (nextIdentity.user.role !== 'admin') setDialog(current => current?.type === 'setup' ? null : current);
+    setIdentity(current => current && JSON.stringify(current) === JSON.stringify(nextIdentity) ? current : nextIdentity);
     setOrganization(await request<Organization>('/organization'));
     const all = await request<Pipeline[]>('/pipelines'); setPipelines(all);
     if (selectedPipeline) { const next = await request<Board>(`/pipelines/${selectedPipeline}`); if (currentPipeline.current === selectedPipeline) setBoard(next); }
     else if (all.length) setSelectedPipeline(all[0].id);
   }, [selectedPipeline]);
-  useEffect(() => { request<{ user: User; demo: boolean }>('/me').then(setIdentity).catch(() => {}).finally(() => setLoaded(true)); }, []);
+  useEffect(() => { request<{ user: User; demo: boolean }>('/me').then(value => { setIdentity(value); setDemoRuntime(value.demo); }).catch(() => {}).finally(() => setLoaded(true)); }, []);
   useEffect(() => { setSelected([]); }, [selectedPipeline]);
   useEffect(() => {
     if (!identity) return;
@@ -88,7 +100,7 @@ function App() {
   const prefix = `/pipelines/${selectedPipeline}`;
   async function post(path: string, data: unknown = {}) { return request(prefix + path, data); }
   if (!loaded) return <div className="loading">Loading ReleaseStride…</div>;
-  if (!identity) return <div className="login"><div className="login-card"><div className="organization-brand"><Brand/></div><h1>A clear path<br/>from idea to release.</h1><p>Bring your repositories, work items, and release stages together.</p><a className="button primary" href="/api/auth/signin">Sign in with Google or GitHub →</a><small>Access is limited to approved team members.</small></div><div className="login-art"><span>DEVELOP</span><i/><span>REVIEW</span><i/><span>RELEASE</span></div></div>;
+  if (!identity) return <div className="login"><div className="login-card"><div className="organization-brand"><Brand/></div><h1>A clear path<br/>from idea to release.</h1><p>Bring your repositories, work items, and release stages together.</p><a className="button primary" href="/api/auth/signin">Sign in with Google or GitHub →</a>{demoRuntime && <button className="button" onClick={async () => { await request('/demo-role', { role: 'admin' }); setIdentity(await request('/me')); }}>Return to demo administrator</button>}<small>Access is limited to approved team members.</small></div><div className="login-art"><span>DEVELOP</span><i/><span>REVIEW</span><i/><span>RELEASE</span></div></div>;
   const pipeline = board?.pipeline.id === selectedPipeline ? board.pipeline : undefined;
   const selectedIds = board ? promotionSelection(board, identity.user, selected) : [];
   const manager = admin || !!pipeline?.releaseManagers?.includes(identity.user.email);
@@ -147,7 +159,7 @@ function App() {
 </div>
     </main>
     {dialog && <Modal title={dialog.type === 'dependencies' ? 'Edit dependencies' : dialog.type === 'deployments' ? 'Deployment tracking' : dialog.type === 'integration-health' ? 'Integration health' : dialog.type === 'worker-recovery' ? 'Worker recovery' : dialog.type === 'onboarding' ? 'First-run checklist' : dialog.type === 'readiness' ? 'Promotion readiness' : dialog.type === 'profile' ? 'Your profile' : dialog.type === 'setup' ? 'Organization setup' : dialog.type === 'discard' ? `Discard ${dialog.key}?` : dialog.type === 'pipeline' ? 'Create a pipeline' : dialog.type === 'item' ? 'Create a work item' : 'Request conflict resolution'} busy={busy} onClose={() => setDialog(null)}>
-      {dialog.type === 'dependencies' && board ? <DependenciesForm key={dialog.id} board={board} item={board.items.find(item => item.id === dialog.id)!} busy={busy} onSubmit={data => act(() => post(`/items/${dialog.id}/dependencies`, data), true)}/> : dialog.type === 'deployments' && pipeline ? <DeploymentPanel key={pipeline.id} pipelineId={pipeline.id} stages={pipeline.stages}/> : dialog.type === 'integration-health' ? <IntegrationHealthPanel pipelineId={selectedPipeline}/> : dialog.type === 'worker-recovery' ? <WorkerRecoveryPanel pipelineId={selectedPipeline} onRecovered={refresh}/> : dialog.type === 'onboarding' ? <FirstRunChecklist pipelineId={selectedPipeline} onCreatePipeline={() => setDialog({ type: 'pipeline' })} onCreateItem={() => setDialog({ type: 'item' })} onPromotions={() => { setDialog(null); setTab('promotions'); }}/> : dialog.type === 'readiness' ? <ReadinessPanel key={dialog.endpoint} endpoint={dialog.endpoint}/> : dialog.type === 'profile' ? <div className="profile-details"><h3>{identity.user.name}</h3><p>{identity.user.email}</p><p>{admin ? 'Administrator · Superuser' : 'Developer'}</p><p>{manager ? 'Release manager for this pipeline' : 'Pipeline member'}</p></div> : dialog.type === 'setup' ? <SetupForm organization={organization} busy={busy} onSubmit={data => act(() => request('/organization', data), true)} onGrant={email => act(() => request('/users/admin', { email }))}/> : dialog.type === 'discard' ? <div className="profile-details"><p>Discard this development work item? Open pull requests into {pipeline?.stages[0].branch} will be closed if its branch was successfully created. Its Git branch and activity history will be retained.</p><button className="button danger" disabled={busy} onClick={() => act(() => post(`/items/${dialog.id}/discard`), true)}>Discard work item</button></div> : dialog.type === 'pipeline' ? <PipelineForm busy={busy} onSubmit={data => act(async () => { const p = await request<Pipeline>('/pipelines', data); setSelectedPipeline(p.id); setTab('members'); }, true)}/> : dialog.type === 'item' ? <form onSubmit={e => { e.preventDefault(); const f = new FormData(e.currentTarget); act(() => post('/items', { key: f.get('key'), title: f.get('title'), type: f.get('type'), dependencyIds: f.getAll('dependencyIds').map(String), ...(manager ? { ownerEmail: f.get('ownerEmail') } : {}) }), true); }}><div className="work-item-guidance"><span>Starts in In Progress · <code>{pipeline?.stages[0].branch}</code></span><WorkItemHelp manager={manager}/></div><label>Reference key<input name="key" placeholder="WI-105 or PROJ-123" required pattern="[A-Za-z][A-Za-z0-9-]{1,29}" maxLength={30}/></label><label>Title<input name="title" placeholder="Add customer preferences" required minLength={3} maxLength={140}/></label><label>Type<select name="type"><option value="feature">Feature</option><option value="bug">Bug fix</option><option value="task">Task</option></select></label>{manager && <label>Work item owner<select name="ownerEmail" defaultValue={identity.user.email} required disabled={busy}><option value={identity.user.email}>{identity.user.email} (you)</option>{pipeline?.members.filter(email => email !== identity.user.email).map(email => <option key={email} value={email}>{email}</option>)}</select></label>}{board && <DependencyPicker items={board.items} busy={busy}/>}<button disabled={busy} className="button primary">{busy ? 'Creating…' : 'Create work item & branch'}</button></form> : dialog.type === 'conflict' ? <form onSubmit={e => { e.preventDefault(); const message = String(new FormData(e.currentTarget).get('message')); act(() => post(`/promotions/${dialog.job.id}/request-conflict`, { message }), true); }}><p>The request will appear in the affected work item owner's dashboard, with the target stage and resolution branch.</p><label>Instructions<textarea name="message" required minLength={5} maxLength={2000} defaultValue="Please resolve the conflicts on the promotion branch, apply all remaining commits in order, and submit the resolution for review."/></label><button disabled={busy} className="button primary">Send in-app request</button></form> : null}
+      {dialog.type === 'dependencies' && board ? <DependenciesForm key={dialog.id} board={board} item={board.items.find(item => item.id === dialog.id)!} busy={busy} onSubmit={data => act(() => post(`/items/${dialog.id}/dependencies`, data), true)}/> : dialog.type === 'deployments' && pipeline ? <DeploymentPanel key={pipeline.id} pipelineId={pipeline.id} stages={pipeline.stages}/> : dialog.type === 'integration-health' ? <IntegrationHealthPanel pipelineId={selectedPipeline}/> : dialog.type === 'worker-recovery' ? <WorkerRecoveryPanel pipelineId={selectedPipeline} onRecovered={refresh}/> : dialog.type === 'onboarding' ? <FirstRunChecklist pipelineId={selectedPipeline} onCreatePipeline={() => setDialog({ type: 'pipeline' })} onCreateItem={() => setDialog({ type: 'item' })} onPromotions={() => { setDialog(null); setTab('promotions'); }}/> : dialog.type === 'readiness' ? <ReadinessPanel key={dialog.endpoint} endpoint={dialog.endpoint}/> : dialog.type === 'profile' ? <div className="profile-details"><h3>{identity.user.name}</h3><p>{identity.user.email}</p><p>{admin ? 'Administrator · Superuser' : 'Developer'}</p><p>{manager ? 'Release manager for this pipeline' : 'Pipeline member'}</p></div> : dialog.type === 'setup' ? <SetupForm organization={organization} busy={busy} currentEmail={identity.user.email} simulated={identity.demo} onAccess={data => act(() => request('/users/access', data))} onSubmit={data => act(() => request('/organization', data), true)} onGrant={email => act(() => request('/users/admin', { email }))}/> : dialog.type === 'discard' ? <div className="profile-details"><p>Discard this development work item? Open pull requests into {pipeline?.stages[0].branch} will be closed if its branch was successfully created. Its Git branch and activity history will be retained.</p><button className="button danger" disabled={busy} onClick={() => act(() => post(`/items/${dialog.id}/discard`), true)}>Discard work item</button></div> : dialog.type === 'pipeline' ? <PipelineForm busy={busy} onSubmit={data => act(async () => { const p = await request<Pipeline>('/pipelines', data); setSelectedPipeline(p.id); setTab('members'); }, true)}/> : dialog.type === 'item' ? <form onSubmit={e => { e.preventDefault(); const f = new FormData(e.currentTarget); act(() => post('/items', { key: f.get('key'), title: f.get('title'), type: f.get('type'), dependencyIds: f.getAll('dependencyIds').map(String), ...(manager ? { ownerEmail: f.get('ownerEmail') } : {}) }), true); }}><div className="work-item-guidance"><span>Starts in In Progress · <code>{pipeline?.stages[0].branch}</code></span><WorkItemHelp manager={manager}/></div><label>Reference key<input name="key" placeholder="WI-105 or PROJ-123" required pattern="[A-Za-z][A-Za-z0-9-]{1,29}" maxLength={30}/></label><label>Title<input name="title" placeholder="Add customer preferences" required minLength={3} maxLength={140}/></label><label>Type<select name="type"><option value="feature">Feature</option><option value="bug">Bug fix</option><option value="task">Task</option></select></label>{manager && <label>Work item owner<select name="ownerEmail" defaultValue={identity.user.email} required disabled={busy}><option value={identity.user.email}>{identity.user.email} (you)</option>{pipeline?.members.filter(email => email !== identity.user.email).map(email => <option key={email} value={email}>{email}</option>)}</select></label>}{board && <DependencyPicker items={board.items} busy={busy}/>}<button disabled={busy} className="button primary">{busy ? 'Creating…' : 'Create work item & branch'}</button></form> : dialog.type === 'conflict' ? <form onSubmit={e => { e.preventDefault(); const message = String(new FormData(e.currentTarget).get('message')); act(() => post(`/promotions/${dialog.job.id}/request-conflict`, { message }), true); }}><p>The request will appear in the affected work item owner's dashboard, with the target stage and resolution branch.</p><label>Instructions<textarea name="message" required minLength={5} maxLength={2000} defaultValue="Please resolve the conflicts on the promotion branch, apply all remaining commits in order, and submit the resolution for review."/></label><button disabled={busy} className="button primary">Send in-app request</button></form> : null}
       {error && <p className="form-error" role="alert">{error}</p>}
     </Modal>}
   </div>;
@@ -206,10 +218,22 @@ function Dropdown({ label, trigger, children }: { label: string; trigger: React.
   }, []);
   return <details className="dropdown" ref={ref}><summary aria-label={label} title={label}>{trigger}</summary><div className="dropdown-menu" onClick={event => { if ((event.target as HTMLElement).closest('a,button:not(:disabled)')) ref.current?.removeAttribute('open'); }}>{children}</div></details>;
 }
-function SetupForm({ organization, busy, onSubmit, onGrant }: { organization: Organization; busy: boolean; onSubmit: (data: unknown) => void; onGrant: (email: string) => void }) {
-  const [users, setUsers] = useState<RegisteredUser[]>([]), [error, setError] = useState('');
-  useEffect(() => { request<RegisteredUser[]>('/users').then(setUsers).catch(e => setError(e.message)); }, [busy]);
-  return <><form onSubmit={e => { e.preventDefault(); const data = new FormData(e.currentTarget); onSubmit({ name: data.get('name'), logoUrl: data.get('logoUrl'), version: organization.version }); }}><p>Administrators manage organization branding and application access.</p><label>Organization name<input name="name" defaultValue={organization.name} required maxLength={80}/></label><label>Organization logo URL<input name="logoUrl" type="url" placeholder="https://example.com/logo.png" defaultValue={organization.logoUrl}/></label><p className="hint">Use an HTTPS image URL, or leave blank to use the ReleaseStride logo.</p><button disabled={busy} className="button primary">Save branding</button></form><hr/><h3>Administrators</h3><p className="hint">The installation administrator is a superuser. Grant admin privileges to an existing user below.</p>{error && <p role="alert">{error}</p>}{users.map(user => <div className="member-row" key={user.email}><div>{user.name}<small>{user.email}</small></div>{user.pendingSignIn ? <span>Awaiting first sign-in</span> : user.role === 'admin' ? <span>Administrator</span> : <button disabled={busy} className="button" onClick={() => onGrant(user.email)}>Grant admin</button>}</div>)}</>;
+function SetupForm({ organization, busy, currentEmail, simulated, onSubmit, onGrant, onAccess }: {
+  organization: Organization; busy: boolean; currentEmail: string; simulated: boolean;
+  onSubmit: (data: unknown) => void; onGrant: (email: string) => void;
+  onAccess: (data: { email: string; action: UserAccessAction; version: number }) => Promise<boolean>;
+}) {
+  const [users, setUsers] = useState<UserDirectoryEntry[]>([]), [error, setError] = useState('');
+  useEffect(() => {
+    const controller = new AbortController();
+    request<UserDirectoryEntry[]>('/users').then(users => { if (!controller.signal.aborted) { setUsers(users); setError(''); } })
+      .catch(error => { if (!controller.signal.aborted) setError(error.message); });
+    return () => controller.abort();
+  }, [busy]);
+  return <><form onSubmit={e => { e.preventDefault(); const data = new FormData(e.currentTarget); onSubmit({ name: data.get('name'), logoUrl: data.get('logoUrl'), version: organization.version }); }}><p>Administrators manage organization branding and application access.</p><label>Organization name<input name="name" defaultValue={organization.name} required maxLength={80}/></label><label>Organization logo URL<input name="logoUrl" type="url" placeholder="https://example.com/logo.png" defaultValue={organization.logoUrl}/></label><p className="hint">Use an HTTPS image URL, or leave blank to use the ReleaseStride logo.</p><button disabled={busy} className="button primary">Save branding</button></form><hr/>
+    {error && <p role="alert">{error}</p>}
+    <UserAccessList users={users} currentEmail={currentEmail} simulated={simulated} busy={busy} onGrant={onGrant} onUpdate={onAccess}/>
+  </>;
 }
 function ManagePipeline({ pipeline, manager, busy, onSubmit }: { pipeline: Pipeline; manager: boolean; busy: boolean; onSubmit: (data: unknown) => Promise<boolean> }) {
   const [users, setUsers] = useState<RegisteredUser[]>([]);

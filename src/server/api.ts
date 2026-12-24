@@ -4,6 +4,7 @@ import { integrationHealth } from './integration-health.js';
 import { deploymentTracking, demoDeploymentTracking } from './deployments.js';
 import { queuePromotion, recordPromotion } from './promotions.js';
 import { advanceItems } from './advance.js';
+import { updateUserAccess, userAccessSchema } from './user-access.js';
 import { dependencyIdsSchema, orderPromotion, validateDependencies } from './dependencies.js';
 import { demoReadiness, pullRequestReadiness } from './readiness.js';
 import { githubWebhook } from './webhook.js';
@@ -39,7 +40,7 @@ async function userDirectory(memberEmails: string[]): Promise<RegisteredUser[]> 
   const known = await list<RegisteredUser>('ORG', 'USER#');
   const c = await config();
   const emails = [...new Set([...known.map(user => user.email), ...c.allowedEmails, ...c.adminEmails, ...memberEmails])];
-  return emails.map(email => known.find(user => user.email === email) ?? { id: `invited:${email}`, email, name: email, role: 'developer', version: 0, pendingSignIn: true });
+  return emails.map(email => ({ ...(known.find(user => user.email === email) ?? { id: `invited:${email}`, email, name: email, role: 'developer' as const, version: 0, pendingSignIn: true }), bootstrapAdmin: c.adminEmails.includes(email) }));
 }
 async function handle(request: Request): Promise<Response> {
   const path = new URL(request.url).pathname, method = request.method;
@@ -80,10 +81,18 @@ async function handle(request: Request): Promise<Response> {
     return json({ ok: true });
   }
   if (path === '/api/users' && method === 'GET') { requireAdmin(user); return json(await userDirectory((await list<Pipeline>('ORG', 'PIPELINE#')).flatMap(pipeline => pipeline.members))); }
+  if (path === '/api/users/access' && method === 'POST') {
+    requireAdmin(user);
+    const data = userAccessSchema.parse(await body(request));
+    await updateUserAccess(user, data);
+    await activity('organization', user.email, `Account access ${data.action}: ${data.email}. App membership and GitHub repository access retained.`);
+    return json({ ok: true, simulated: demo });
+  }
   if (path === '/api/users/admin' && method === 'POST') {
     requireAdmin(user);
     const { email } = z.object({ email: z.email().transform(s => s.toLowerCase()) }).parse(await body(request));
     const existing = await must<RegisteredUser>('ORG', `USER#${email}`);
+    if (existing.disabled) throw new AppError(409, 'Enable this account before granting administrator access.');
     await save('ORG', `USER#${email}`, { ...existing, role: 'admin', version: existing.version + 1 }, existing.version);
     await activity('organization', user.email, `Granted administrator access to ${email}.`);
     return json({ ok: true });

@@ -216,3 +216,8 @@ main{margin:0;width:100%;min-width:0}
 .dependency-picker input[type="checkbox"] { width: auto; flex: 0 0 auto; margin: 3px 0 0; }
 .dependency-summary { font-size: 12px; overflow-wrap: anywhere; }
 .dependency-summary p { margin: 6px 0; }
+.access-review { border: 1px solid var(--line); border-radius: 8px; padding: 14px; margin: 16px 0; background: #f6f8fc; }
+.access-review p { margin: 10px 0; font-size: 14px; }
+.access-review h4 { overflow-wrap: anywhere; }
+.access-user { flex-wrap: wrap; }
+.access-user small { display: block; overflow-wrap: anywhere; }

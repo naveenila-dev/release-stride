@@ -28,6 +28,8 @@ The browser receives an encrypted, HttpOnly session cookie. Mutation endpoints r
 
 Auth.js Core is used directly because the API uses standard Request/Response handlers rather than a Next.js server. Its upstream API is experimental, so dependency versions are recorded in `package-lock.json` and should be updated with the authentication flow retested.
 
+Registered users can carry an optional disabled flag and session generation. New sign-ins record the generation in the JWT; session reads and API profile registration check current saved state. All access mutations advance the generation, including re-enabling, so old sessions cannot revive. Profile writes preserve these fields, retry version conflicts and derive roles from current grants/configuration rather than a stale session role. Configured recovery administrators override disabled flags and cannot be disabled or demoted by the account API. Admission and identity remain email-based; pipeline membership, release-manager assignments, repository permissions and work ownership are retained separately.
+
 ## Why this stack
 
 TypeScript keeps frontend, API, worker, and infrastructure in one language. Vite is sufficient for an authenticated internal app with no public SEO requirements. Lambda and DynamoDB avoid idle application-server/database capacity. CodeBuild supplies a disposable Git-capable environment without putting long-running Git operations inside request handlers. CDK keeps deployment reproducible. A GitHub App gives repository-scoped installation credentials instead of storing a developer's personal access token.

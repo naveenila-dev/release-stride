@@ -333,6 +333,14 @@ Existing pipelines need no stage migration. In Progress is a virtual column befo
 For failed branch creation, discard retains any existing remote PRs because the branch may belong to another change. The app checks all matching PR pages for merged work before discarding.
 
 
+## Account access and recovery
+
+Administrators use **Organization setup → App accounts and administrators** to review and confirm disabling/re-enabling an existing account, revoking all sessions for an email, or removing a saved administrator grant. Saved state is checked on authenticated requests; re-enabling requires fresh sign-in. Changes require the saved account version. See [account access behavior and limits](../README.md#account-access-and-session-revocation), including retained work ownership, pipeline release roles and GitHub repository access.
+
+Keep at least one verified recovery administrator in `adminEmails` with working provider configuration. The app cannot disable or demote these configured administrators. An installation operator can add an email to that list to recover access even if its saved account is disabled; use **Enable account** to clear that saved flag before removing the email from recovery configuration. Secret edits refresh within 60 seconds. Session revocation itself reads the user record directly and does not wait for that configuration cache.
+
+Deploy the API and frontend together. The additive `disabled` and `sessionVersion` user fields need no migration or new permissions. Existing JWTs without a generation remain valid at generation zero until an access action advances it. A rollback to older authentication code ignores revocation state; arrange equivalent access enforcement before any such rollback. These controls do not revoke provider or repository credentials, cancel already authorized operations, or reassign work. Verify live provider sign-in, revocation, disabled admission and recovery in a disposable installation before relying on this for offboarding. Local demo role cookies do not test live JWT revocation.
+
 ## GitHub reconciliation and drift alerts
 
 For existing GitHub Apps, enable **Push**, **Pull request**, and **Branch or tag deletion** event subscriptions on the same signed webhook endpoint (`/api/webhooks/github`). Keep Contents and Pull requests access configured as above. Deploy the updated app, then choose **Reconcile GitHub** once for each existing pipeline to establish stage head baselines and recover missed external merges.
