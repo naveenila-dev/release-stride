@@ -4,6 +4,7 @@ import { integrationHealth } from './integration-health.js';
 import { deploymentTracking, demoDeploymentTracking } from './deployments.js';
 import { queuePromotion, recordPromotion } from './promotions.js';
 import { advanceItems } from './advance.js';
+import { dependencyIdsSchema, orderPromotion, validateDependencies } from './dependencies.js';
 import { demoReadiness, pullRequestReadiness } from './readiness.js';
 import { githubWebhook } from './webhook.js';
 import { randomUUID } from 'node:crypto';
@@ -207,7 +208,7 @@ async function handle(request: Request): Promise<Response> {
   }
   requireActive(pipeline);
   if (tail === '/items' && method === 'POST') {
-    const { ownerEmail: requestedOwner, ...data } = itemSchema.extend({ ownerEmail: z.email().transform(email => email.toLowerCase()).optional() }).parse(await body(request)), id = randomUUID();
+    const { ownerEmail: requestedOwner, ...data } = itemSchema.extend({ ownerEmail: z.email().transform(email => email.toLowerCase()).optional(), dependencyIds: dependencyIdsSchema.default([]) }).parse(await body(request)), id = randomUUID();
     const ownerEmail = requestedOwner ?? user.email;
     if (ownerEmail !== user.email) {
       requireReleaseManager(user, pipeline);
@@ -215,6 +216,7 @@ async function handle(request: Request): Promise<Response> {
     }
     const owner = ownerEmail === user.email ? user : await get<RegisteredUser>('ORG', `USER#${ownerEmail}`);
     const item: WorkItem = { ...data, id, pipelineId: pipeline.id, ownerId: owner?.id ?? `invited:${ownerEmail}`, ownerEmail, branch: branchFor(await nextWorkItemNumber()), status: 'creating', stageIndex: 0, createdAt: now(), version: 1 };
+    if (data.dependencyIds.length) validateDependencies(await list<WorkItem>(pk, 'ITEM#'), item);
     await save(pk, `ITEM#${id}`, item);
     try {
       item.branchUrl = demo ? undefined : await createBranch(pipeline, item.branch); item.status = 'in_progress';
@@ -222,6 +224,24 @@ async function handle(request: Request): Promise<Response> {
     await save(pk, `ITEM#${id}`, { ...item, version: 2 }, 1);
     await activity(pipeline.id, user.email, `${data.key}: ${item.status === 'failed' ? 'branch creation failed' : 'created branch ' + item.branch}${ownerEmail !== user.email ? ' for ' + ownerEmail : ''}.`);
     return json(item, item.status === 'failed' ? 502 : 201);
+  }
+  const dependenciesMatch = tail.match(/^\/items\/([^/]+)\/dependencies$/);
+  if (dependenciesMatch && method === 'POST') {
+    const data = z.object({ dependencyIds: dependencyIdsSchema, version: z.number().int().positive() }).parse(await body(request));
+    const owner = randomUUID(); await lock(pk, owner);
+    try {
+      const fresh = await must<Pipeline>('ORG', `PIPELINE#${pipeline.id}`);
+      requireActive(fresh);
+      const item = await must<WorkItem>(pk, `ITEM#${dependenciesMatch[1]}`);
+      if (user.role !== 'admin' && !fresh.releaseManagers?.includes(user.email) && item.ownerEmail !== user.email) throw new AppError(403, 'Only the owner or a release manager can edit dependencies.');
+      if (item.version !== data.version) throw new AppError(409, 'Data changed. Refresh and retry.');
+      if (item.stageIndex !== 0 || item.status !== 'in_progress' || item.commitSha) throw new AppError(409, 'Dependencies can only change before the first development merge.');
+      const updated = { ...item, dependencyIds: data.dependencyIds, version: item.version + 1 };
+      validateDependencies(await list<WorkItem>(pk, 'ITEM#'), updated);
+      await save(pk, `ITEM#${item.id}`, updated, item.version);
+      await activity(pipeline.id, user.email, `${item.key}: updated dependencies.`);
+      return json({ ok: true });
+    } finally { await unlock(pk, owner); }
   }
   const discardMatch = tail.match(/^\/items\/([^/]+)\/discard$/);
   if (discardMatch && method === 'POST') {
@@ -236,13 +256,18 @@ async function handle(request: Request): Promise<Response> {
   }
   const itemMatch = tail.match(/^\/items\/([^/]+)\/sync$/);
   if (itemMatch && method === 'POST') {
-    const item = await must<WorkItem>(pk, `ITEM#${itemMatch[1]}`);
-    if (user.role !== 'admin' && !pipeline.releaseManagers?.includes(user.email) && item.ownerEmail !== user.email) throw new AppError(403, 'Only the work item owner or a release manager can sync it.');
-    if (item.stageIndex !== 0 || item.status !== 'in_progress') throw new AppError(409, 'Only work items in development can be synced.');
-    const { prNumber } = z.object({ prNumber: z.number().int().positive() }).parse(await body(request));
-    const commitSha = demo ? 'b'.repeat(40) : await mergePullRequest(pipeline, prNumber, pipeline.stages[0].branch, item.branch);
-    await save(pk, `ITEM#${item.id}`, { ...item, sourcePr: prNumber, commitSha, status: 'ready', version: item.version + 1 }, item.version);
-    await activity(pipeline.id, user.email, `${item.key}: verified merged PR #${prNumber}; ready to promote.`); return json({ ok: true });
+    const owner = randomUUID(); await lock(pk, owner);
+    try {
+      requireActive(await must<Pipeline>('ORG', `PIPELINE#${pipeline.id}`));
+      const item = await must<WorkItem>(pk, `ITEM#${itemMatch[1]}`);
+      if (user.role !== 'admin' && !pipeline.releaseManagers?.includes(user.email) && item.ownerEmail !== user.email) throw new AppError(403, 'Only the work item owner or a release manager can sync it.');
+      if (item.stageIndex !== 0 || item.status !== 'in_progress') throw new AppError(409, 'Only work items in development can be synced.');
+      const { prNumber } = z.object({ prNumber: z.number().int().positive() }).parse(await body(request));
+      orderPromotion(await list<WorkItem>(pk, 'ITEM#'), [item.id], 0);
+      const commitSha = demo ? 'b'.repeat(40) : await mergePullRequest(pipeline, prNumber, pipeline.stages[0].branch, item.branch);
+      await save(pk, `ITEM#${item.id}`, { ...item, sourcePr: prNumber, commitSha, status: 'ready', version: item.version + 1 }, item.version);
+      await activity(pipeline.id, user.email, `${item.key}: verified merged PR #${prNumber}; ready to promote.`); return json({ ok: true });
+    } finally { await unlock(pk, owner); }
   }
   if (tail === '/advance' && method === 'POST') {
     const { itemIds, sourceIndex } = z.object({ itemIds: z.array(z.string()).min(1).max(20), sourceIndex: z.number().int() }).parse(await body(request));
@@ -286,6 +311,7 @@ async function handle(request: Request): Promise<Response> {
     }
     if (action === 'complete') {
       if (job.status !== 'awaiting_merge' || !job.prNumber) throw new AppError(409, 'This promotion is not awaiting a merged PR.');
+      orderPromotion(await list<WorkItem>(pk, 'ITEM#'), job.itemIds, job.targetIndex);
       const sha = demo ? 'c'.repeat(40) : await mergePullRequest(pipeline, job.prNumber, pipeline.stages[job.targetIndex].branch, job.branch);
       await recordPromotion(pipeline, job, sha, user.email);
       return json({ ok: true });

@@ -210,3 +210,9 @@ main{margin:0;width:100%;min-width:0}
 .heading-actions{flex-wrap:wrap}
 
 .worker-recovery{line-height:1.7;font-size:14px}.worker-recovery p{margin:12px 0}.worker-recovery dl{margin:16px 0}.worker-recovery dt{font-weight:600}.worker-recovery dd{margin:0 0 10px;overflow-wrap:anywhere}.worker-recovery a{color:var(--blue);text-decoration:underline}.worker-recovery li{margin-bottom:10px}
+/* Keep prerequisite controls readable in both the work form and narrow cards. */
+.dependency-picker { border: 1px solid var(--border, #d6dce5); border-radius: 8px; padding: 12px; margin: 16px 0; max-height: 300px; overflow-y: auto; }
+.dependency-picker label { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0; }
+.dependency-picker input[type="checkbox"] { width: auto; flex: 0 0 auto; margin: 3px 0 0; }
+.dependency-summary { font-size: 12px; overflow-wrap: anywhere; }
+.dependency-summary p { margin: 6px 0; }

@@ -37,7 +37,7 @@ Google and GitHub sign-in are supported directly through Auth.js. Cognito has bu
 ## Work item lifecycle
 
 1. Admin installs the GitHub App on selected repositories and configures ordered stages, such as `integration → uat → staging → main`. The final branch must exist. Before saving the pipeline, the API creates missing stage branches backward from their immediate next stage: `staging` from `main`, `uat` from `staging`, then `integration` from `uat`.
-2. Developer enters a reference key, title, and type: feature, bug, or task.
+2. Developer enters a reference key, title, and type: feature, bug, or task, and can declare same-pipeline prerequisites. Owners/release managers can update these only before the first development merge, using an optimistic item version and the pipeline lock. Graph validation rejects cycles and missing/ineligible references.
 3. The API records the work item and allocates an app-wide sequence number and creates a branch from the current first-stage head, such as `work/000001`, and shows it in In Progress. Reference keys are uppercase but may repeat; every new branch receives its own number. Existing branch names are preserved.
 4. Developer pushes code and creates a PR into `integration`. GitHub owns reviews and required checks.
 5. After squash merging, the owner or admin enters the PR number in **Sync PR**. The API checks both repository identities, source branch, target branch, merged status, single-parent commit, and commit ancestry on the stage branch.
@@ -45,9 +45,9 @@ Google and GitHub sign-in are supported directly through Auth.js. Cognito has bu
 
 ## Promotion lifecycle
 
-1. An administrator or pipeline release manager selects ready items in the preceding stage. The API checks adjacent-stage movement, complete commit groups, pipeline membership, and activation.
+1. An administrator or pipeline release manager selects ready items in the preceding stage. The API checks adjacent-stage movement, complete commit groups, pipeline membership, activation and declared dependencies. Prerequisites must already have recorded merged progress at the destination or be included in the same selection. Development merging applies the equivalent check for the first stage.
 2. The API acquires a conditional DynamoDB lock for the pipeline. A second promotion or deactivation cannot acquire this lock while a promotion is pending.
-3. CodeBuild clones the repository, branches from the destination head, and cherry-picks each selected unique squash SHA in selection order. Repository application code is not executed by this worker.
+3. CodeBuild rechecks dependency readiness, clones the repository, branches from the destination head, and cherry-picks each selected unique squash SHA in dependency order. Commit groups are collapsed before ordering; a cycle between indivisible shared commits blocks preparation. Independent commits retain caller order. Repository application code is not executed by this worker.
 4. If clean, the worker pushes the promotion branch and opens a PR. GitHub branch rules and CI remain responsible for code review and validation.
 5. Humans review and squash merge the PR in GitHub. The release manager selects **Verify merged PR** in the app.
 6. The API verifies the merged PR and atomically advances every selected item, resolves its open requests, records the new shared squash SHA, and releases the promotion lock.

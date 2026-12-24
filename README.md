@@ -133,7 +133,7 @@ Versioned source releases use the [release checklist](docs/releases.md), includi
 
 - GitHub.com is the repository provider. Issue keys are entered manually; Jira/GitHub Issues synchronization is not included.
 - Repository settings must allow **squash merging only**. Configure branch protection, reviews, and required CI checks in GitHub. Promote merges PRs through the GitHub API after those rules are satisfied.
-- Work items promoted together share a squash commit and must continue together in later stages. The board labels promotion groups with their reference keys and selects or deselects the whole group when you toggle any member. Card promotion actions also include the whole group. Active promotion PRs are grouped before they merge. Search hides cards without removing them from the selection; the selection summary lists all selected keys and the number hidden by search. Select independent items in the intended dependency order. Semantic dependency detection is not included.
+- Work items promoted together share a squash commit and must continue together in later stages. The board labels promotion groups with their reference keys and selects or deselects the whole group when you toggle any member. Card promotion actions also include the whole group. Active promotion PRs are grouped before they merge. Search hides cards without removing them from the selection; the selection summary lists all selected keys and the number hidden by search. Declared work-item dependencies are enforced and ordered as described below. Semantic dependency detection is not included.
 - One active promotion per pipeline; this personal-account deployment runs one CodeBuild worker at a time across pipelines. A promotion holds its lock until completed or canceled.
 - Conflicts create in-app requests. Email, Slack, and GitHub notification delivery are not included.
 - PR creation uses signed GitHub push webhooks. Each Promote action merges the current PR and queues the following stage PR automatically. GitHub can block merges pending required reviews, checks, or conflict resolution; resolve the blocker and retry Promote. Failed webhook deliveries can be redelivered in GitHub; the next push also retries PR discovery/creation.
@@ -146,6 +146,18 @@ Versioned source releases use the [release checklist](docs/releases.md), includi
 See [architecture and workflow](docs/architecture.md), [AWS setup and recovery](docs/aws-deployment.md), and [validation notes](docs/validation.md).
 
 For failed branch creation, discard retains any existing remote PRs because the branch may belong to another change. The app checks all matching PR pages for merged work before discarding.
+
+## Work item dependencies
+
+Choose **Required work items** when creating a work item, or **More actions → Edit dependencies** on an In Progress card. Owners and release managers can edit up to 20 direct prerequisites from the same pipeline before the first development merge. Existing records without dependencies remain independent. Missing, failed or discarded references, self-dependencies, duplicate IDs and dependency cycles are rejected. Dependency edits use saved versions and the pipeline lock; close and reopen a stale form before retrying.
+
+Each declared prerequisite must have recorded merged Git progress at or beyond the destination, or be selected with the dependent item from the immediately preceding column. The board shows prerequisite keys and destination blockers. Selecting a dependent item includes its eligible transitive prerequisites and their complete squash/PR groups, including cards hidden by search. Items owned by another developer require a release manager to promote them together. Deselecting a prerequisite also deselects dependents that require it; other prerequisites can remain selected. Promotions still support at most 20 items, so advance prerequisites separately when necessary.
+
+The API and Git worker order prerequisites before dependents and keep each shared squash commit indivisible. Conflicting ordering between shared groups blocks preparation for review. GitHub reviews and checks remain required for each development PR and the resulting promotion PR. Successful development merges are saved individually; if a later merge or preparation of the following stage is blocked, those cards remain ready and a release manager can resume with the required items.
+
+Dependencies describe declared Git prerequisites, not semantic correctness or deployed application compatibility. Declare them before merging; editing is frozen after the first merge. If a prerequisite is discarded before merging, edit its dependents to remove or replace the reference. Reviews must verify manually resolved code and undeclared dependencies. Direct merges made outside ReleaseStride are still reconciled as observed Git history; these app checks cannot prevent external merges or repair already merged changes.
+
+Deploy the API, frontend and worker together. No data migration or additional GitHub/AWS permissions are needed; stored dependency IDs are additive and scoped to the pipeline. Older application versions do not enforce them, so do not mix versions or roll back enforcement without reviewing dependent releases.
 
 ## Develop from VS Code or Cursor
 

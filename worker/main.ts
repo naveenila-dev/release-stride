@@ -2,7 +2,8 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { get, save } from '../src/server/store.js';
+import { get, list, save } from '../src/server/store.js';
+import { orderPromotion } from '../src/server/dependencies.js';
 import { installation, repoArgs } from '../src/server/github.js';
 import { AppError, validateSelection } from '../src/server/domain.js';
 import type { Pipeline, Promotion, WorkItem, Activity } from '../src/shared/types.js';
@@ -24,8 +25,9 @@ async function run() {
     await update({ status: 'running', progress: 'Preparing repository', buildId: process.env.CODEBUILD_BUILD_ID });
     const pipeline = (await get<Pipeline>('ORG', `PIPELINE#${pipelineId}`))!;
     if (!pipeline?.active) throw new Error('Pipeline is inactive.');
-    const items = await Promise.all(job.itemIds.map(async itemId => (await get<WorkItem>(pk, `ITEM#${itemId}`))!));
+    let items = await Promise.all(job.itemIds.map(async itemId => (await get<WorkItem>(pk, `ITEM#${itemId}`))!));
     validateSelection(items, job.targetIndex, pipeline);
+    items = orderPromotion(await list<WorkItem>(pk, 'ITEM#'), job.itemIds, job.targetIndex);
     const gh = await installation(pipeline), repo = repoArgs(pipeline);
     const auth = await gh.auth({ type: 'installation' }) as { token: string };
     // The token stays out of command arguments, remote URLs, and build logs.

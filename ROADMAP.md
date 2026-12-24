@@ -17,7 +17,6 @@ Milestone completion means a new user can follow the published demo without cred
 
 ## Next: reliable release operations
 
-- [ ] **Explicit work item dependencies.** When feature B depends on feature A, warn or block promotion until prerequisites reach the destination. Offer to select required items together in dependency order and reject dependency cycles.
 - [ ] **Hotfix workflow.** For an urgent production incident, create work from the production baseline and use an approved expedited route. Track propagation of the fix into earlier stages while preserving normal review and check requirements.
 - [ ] **Release recovery workflow.** Identify the affected release, prepare a reviewed revert or trigger an established deployment rollback, and track the result. Handle shared squash groups and record required database or migration recovery steps.
 - [ ] **Durable webhook processing.** Queue verified GitHub events, deduplicate deliveries, retry transient failures, and expose failed deliveries for recovery. Preserve event ordering and concurrency checks so retries cannot duplicate promotions or advance the wrong work items.
@@ -54,6 +53,8 @@ The community application remains the main product. Keep a single maintained cod
 - [ ] **Commercial administration when needed.** Begin with agreed onboarding/support scope and manual invoicing. Add subscriptions, entitlements, and usage billing only after repeat customer demand justifies them. Keep customer-specific work configurable and avoid separate customer forks.
 
 ## Implemented
+
+- [x] **Explicit work item dependencies.** Create or edit up to 20 same-pipeline prerequisites before the first development merge. Cards show destination blockers; selection includes eligible transitive prerequisites and full squash/PR groups in dependency order. API merges, queue preparation and the Git worker enforce prerequisites at the destination or in the selected group. Cycles, missing references and incompatible shared-commit ordering are rejected; version checks and the pipeline lock protect edits. Existing records remain independent. External merges and semantic correctness still require review; see [behavior and limits](README.md#work-item-dependencies).
 
 - [x] **Expanded demo video and screenshots.** A [three-minute walkthrough](docs/demos/README.md) combines captured local-demo screenshots with conversational AI narration, on-screen captions, WebVTT and a transcript. It covers selecting two changes while holding another back, shared squash groups, deployment evidence distinct from Git progress, and owner-to-manager conflict handoff. The project site embeds the MP4 and links representative screenshots. Persistent labels identify simulation; short silent pauses allow reading.
 

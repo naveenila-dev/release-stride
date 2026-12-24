@@ -13,6 +13,7 @@ export type WorkItem = {
   status: 'creating' | 'in_progress' | 'ready' | 'conflict' | 'failed' | 'discarded';
   stageIndex: number; sourcePr?: number; commitSha?: string; error?: string;
   createdAt: string; version: number;
+  dependencyIds?: string[];
 };
 export type Promotion = {
   id: string; pipelineId: string; itemIds: string[]; targetIndex: number;
