@@ -1,11 +1,11 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ repo: vi.fn(), branch: vi.fn(), createRef: vi.fn(), save: vi.fn(), reconcile: vi.fn(), role: 'admin' }));
+const mocks = vi.hoisted(() => ({ repo: vi.fn(), branch: vi.fn(), createRef: vi.fn(), save: vi.fn(), reconcile: vi.fn(), installation: vi.fn(), client: vi.fn(), role: 'admin' }));
 vi.mock('../src/server/config.js', () => ({ demo: false, config: async () => ({ githubAppId: 'app', githubPrivateKey: 'private-key' }) }));
 vi.mock('../src/server/auth.js', () => ({ currentUser: async () => ({ id: 'admin', email: 'admin@example.com', role: mocks.role }), authRoute: vi.fn() }));
 vi.mock('../src/server/store.js', async original => ({ ...await original<typeof import('../src/server/store.js')>(), list: async () => [], save: mocks.save }));
 vi.mock('../src/server/reconciliation.js', () => ({ reconcileGithub: mocks.reconcile }));
-vi.mock('@octokit/rest', () => ({ Octokit: class { repos = { get: mocks.repo, getBranch: mocks.branch }; git = { createRef: mocks.createRef }; } }));
+vi.mock('@octokit/rest', () => ({ Octokit: class { constructor(options: unknown) { mocks.client(options); } apps = { getRepoInstallation: mocks.installation }; repos = { get: mocks.repo, getBranch: mocks.branch }; git = { createRef: mocks.createRef }; } }));
 import { api } from '../src/server/api.js';
 
 const input = { name: 'First pipeline', repository: 'example/repo', installationId: 123, members: ['admin@example.com'], stages: [{ name: 'Development', branch: 'dev' }, { name: 'Production', branch: 'main' }] };
@@ -45,4 +45,45 @@ it('saves a verified pipeline after reconciliation without changing existing bra
   expect(mocks.reconcile).toHaveBeenCalledOnce();
   expect(mocks.save).toHaveBeenCalledWith('ORG', expect.stringMatching(/^PIPELINE#/), expect.objectContaining(input));
   expect(mocks.createRef).not.toHaveBeenCalled();
+});
+
+const lookup = (repository = input.repository, origin = 'http://localhost:5173') => api(new Request('http://localhost:5173/api/github/installation', { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify({ repository }) }));
+
+it('finds the configured App installation without saving state or creating branches', async () => {
+  mocks.installation.mockResolvedValue({ data: { id: 456, suspended_at: null, access_tokens_url: 'private-url' } });
+  const response = await lookup();
+  expect(response.status).toBe(200);
+  expect(response.headers.get('cache-control')).toBe('no-store');
+  expect(await response.json()).toEqual({ installationId: 456, simulated: false });
+  expect(mocks.installation).toHaveBeenCalledWith({ owner: 'example', repo: 'repo' });
+  expect(mocks.client).toHaveBeenCalledWith({ authStrategy: expect.any(Function), auth: { appId: 'app', privateKey: 'private-key' }, request: { timeout: 5000 } });
+  expect(mocks.repo).not.toHaveBeenCalled();
+  expect(mocks.save).not.toHaveBeenCalled();
+  expect(mocks.createRef).not.toHaveBeenCalled();
+  expect(mocks.reconcile).not.toHaveBeenCalled();
+});
+
+it('rejects unauthorized, cross-origin and invalid repository lookups before contacting GitHub', async () => {
+  mocks.role = 'developer';
+  expect((await lookup()).status).toBe(403);
+  mocks.role = 'admin';
+  expect((await lookup(input.repository, 'https://evil.example')).status).toBe(403);
+  for (const repository of ['https://github.com/example/repo', 'owner/repo/extra', '']) expect((await lookup(repository)).status).toBe(400);
+  expect(mocks.installation).not.toHaveBeenCalled();
+});
+
+it.each([[404, 404, 'selected repositories'], [401, 503, 'githubPrivateKey'], [403, 502, 'rate limits'], [429, 502, 'rate limits'], [500, 502, 'retry']])('gives safe recovery for lookup failure %s', async (status, expected, guidance) => {
+  mocks.installation.mockRejectedValue({ status, message: 'private-token', response: { data: 'private-payload' } });
+  const response = await lookup();
+  expect(response.status).toBe(expected);
+  const data = await response.json();
+  expect(data.error).toContain(guidance);
+  expect(JSON.stringify(data)).not.toContain('private-');
+  expect(mocks.save).not.toHaveBeenCalled();
+});
+
+it.each([{ id: 123, suspended_at: '2026-01-01' }, { id: 0 }, { id: -1 }, { id: 1.5 }, {}])('rejects suspended or malformed installations: %j', async data => {
+  mocks.installation.mockResolvedValue({ data });
+  expect((await lookup()).status).toBe(data.suspended_at ? 409 : 502);
+  expect(mocks.save).not.toHaveBeenCalled();
 });

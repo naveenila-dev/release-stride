@@ -66,7 +66,8 @@ reviewer to approve where required. Install the GitHub App on this selected repo
 ## 3. Create the pipeline
 
 As administrator, choose **+ New pipeline**. Enter the disposable `owner/repository`,
-installation ID, your verified member email, and ordered stages, for example
+then choose **Find App installation** to fill the installation ID (or enter it manually).
+Add your verified member email and ordered stages, for example
 `integration → uat → main`. The final `main` branch already exists from step 2.
 Saving creates missing stage branches in GitHub and records the pipeline in AWS;
 it preserves existing branches and their protections. Configure reviews and the

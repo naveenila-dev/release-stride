@@ -13,8 +13,8 @@ import { authRoute, currentUser } from './auth.js';
 import { config, demo } from './config.js';
 import { seed, resetDemo, currentDemoScenario } from './demo.js';
 import { demoScenarios } from '../shared/demo.js';
-import { AppError, branchFor, itemSchema, pipelineSchema, requireActive, requireAdmin, requireMember, requireReleaseManager, validateSelection } from './domain.js';
-import { listRepositoryCollaborators, lookupGithubMember, ensureRepositoryCollaborator, closeDevelopmentPullRequests, createBranch, installation, mergePullRequest, repoArgs, prepareRepository } from './github.js';
+import { AppError, branchFor, itemSchema, pipelineSchema, repositorySchema, requireActive, requireAdmin, requireMember, requireReleaseManager, validateSelection } from './domain.js';
+import { findRepositoryInstallation, listRepositoryCollaborators, lookupGithubMember, ensureRepositoryCollaborator, closeDevelopmentPullRequests, createBranch, installation, mergePullRequest, repoArgs, prepareRepository } from './github.js';
 import { get, list, lock, lockOwner, nextWorkItemNumber, save, unlock, writeAll } from './store.js';
 import type { Activity, GithubState, Board, ConflictRequest, Pipeline, Promotion, RegisteredUser, Organization, User, WorkItem } from '../shared/types.js';
 const now = () => new Date().toISOString();
@@ -86,6 +86,11 @@ async function handle(request: Request): Promise<Response> {
     await save('ORG', `USER#${email}`, { ...existing, role: 'admin', version: existing.version + 1 }, existing.version);
     await activity('organization', user.email, `Granted administrator access to ${email}.`);
     return json({ ok: true });
+  }
+  if (path === '/api/github/installation' && method === 'POST') {
+    requireAdmin(user);
+    const { repository } = z.object({ repository: repositorySchema }).parse(await body(request));
+    return json({ installationId: demo ? 1 : await findRepositoryInstallation(repository), simulated: demo });
   }
   if (path === '/api/pipelines' && method === 'GET') {
     return json((await list<Pipeline>('ORG', 'PIPELINE#')).filter(p => user.role === 'admin' || p.members.includes(user.email)));

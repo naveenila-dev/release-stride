@@ -1,3 +1,4 @@
+import { PipelineForm } from './pipeline-setup';
 import { canPromoteGroup, promotionGroup, promotionSelection, togglePromotionSelection } from './promotion';
 import { ReadinessPanel } from './readiness';
 import { DeploymentPanel } from './deployments';
@@ -8,7 +9,7 @@ import { demoScenarios, type DemoScenario } from '../shared/demo';
 import { memberUpdate } from './members';
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { Board, Pipeline, Promotion, Stage, User, RegisteredUser, Organization, MemberCandidate, RepositoryCollaborator, CollaboratorPage } from '../shared/types';
+import type { Board, Pipeline, Promotion, User, RegisteredUser, Organization, MemberCandidate, RepositoryCollaborator, CollaboratorPage } from '../shared/types';
 import './style.css';
 async function request<T>(path: string, data?: unknown): Promise<T> {
   const response = await fetch(`/api${path}`, { credentials: 'same-origin', ...(data !== undefined ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) } : {}) });
@@ -189,10 +190,6 @@ function Modal({ title, children, onClose, busy }: { title: string; children: Re
     document.addEventListener('keydown', handler); return () => document.removeEventListener('keydown', handler);
   }, [busy, onClose]);
   return <div className="modal-backdrop"><section ref={element} className="modal" role="dialog" aria-modal="true" aria-label={title}><div className="modal-heading"><h2>{title}</h2><button aria-label="Close dialog" disabled={busy} onClick={onClose}>×</button></div>{children}</section></div>;
-}
-function PipelineForm({ onSubmit, busy }: { onSubmit: (data: unknown) => void; busy: boolean }) {
-  const [stages, setStages] = useState<Stage[]>([{ name: 'Integration', branch: 'integration' }, { name: 'UAT', branch: 'uat' }, { name: 'Staging', branch: 'staging' }, { name: 'Production', branch: 'main' }]);
-  return <form onSubmit={e => { e.preventDefault(); const f = new FormData(e.currentTarget); onSubmit({ name: f.get('name'), repository: f.get('repository'), installationId: Number(f.get('installationId')), members: String(f.get('members')).split(/[\s,;]+/).filter(Boolean), stages }); }}><p>Connect a GitHub App installation and define your ordered stages. Missing stage branches are created automatically from the next stage in this order. The final branch must already exist.</p><label>Pipeline name<input name="name" required minLength={2} maxLength={80} placeholder="Customer platform"/></label><div className="form-grid"><label>GitHub repository<input name="repository" required placeholder="owner/repository" pattern="[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"/></label><label>App installation ID<input name="installationId" type="number" min="1" required placeholder="12345678"/></label></div><label>Member emails<textarea name="members" required placeholder="developer@company.com, colleague@company.com"/></label><p className="hint">Existing repository collaborators will appear in Manage members after creation. These emails grant sign-in access immediately after the pipeline is created. Members must use the same verified email in Google or GitHub.</p><label>Stages · in promotion order</label>{stages.map((s, i) => <div className="stage-inputs" key={i}><span>{i + 1}</span><input aria-label={`Stage ${i + 1} name`} required value={s.name} onChange={e => setStages(stages.map((v, n) => n === i ? { ...v, name: e.target.value } : v))}/><input aria-label={`Stage ${i + 1} branch`} required value={s.branch} onChange={e => setStages(stages.map((v, n) => n === i ? { ...v, branch: e.target.value } : v))}/><button type="button" title="Remove stage" disabled={stages.length <= 2} onClick={() => setStages(stages.filter((_, n) => n !== i))}>×</button></div>)}<button className="text-button" type="button" disabled={stages.length >= 8} onClick={() => setStages([...stages, { name: '', branch: '' }])}>+ Add stage</button><p className="hint">Use squash merging only. Stages are fixed after creation in this first version.</p><button disabled={busy} className="button primary">{busy ? 'Preparing stage branches…' : 'Create pipeline'}</button></form>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);
 

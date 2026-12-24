@@ -10,6 +10,25 @@ export async function installation(pipeline: Pipeline) {
   return new Octokit({ authStrategy: createAppAuth, auth: { appId: c.githubAppId, privateKey: c.githubPrivateKey, installationId: pipeline.installationId }, request: { timeout: 15_000 } });
 }
 const githubStatus = (error: unknown) => typeof error === 'object' && error !== null && 'status' in error ? error.status : undefined;
+// This endpoint uses App JWT authentication, without an installation token.
+export async function findRepositoryInstallation(repository: string): Promise<number> {
+  const c = await config();
+  if (!c.githubAppId || !c.githubPrivateKey) throw new AppError(503, 'Configure githubAppId and githubPrivateKey in Secrets Manager. GitHub sign-in credentials are separate from repository access.');
+  try {
+    const gh = new Octokit({ authStrategy: createAppAuth, auth: { appId: c.githubAppId, privateKey: c.githubPrivateKey }, request: { timeout: 5000 } });
+    const [owner, repo] = repository.split('/');
+    const { data } = await gh.apps.getRepoInstallation({ owner, repo });
+    if (data.suspended_at) throw new AppError(409, 'The GitHub App installation is suspended. Ask the repository or organization administrator to restore access, then retry.');
+    if (!Number.isSafeInteger(data.id) || data.id <= 0) throw new AppError(502, 'GitHub returned an invalid installation ID. Retry the lookup.');
+    return data.id;
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    const status = githubStatus(error);
+    if (status === 404) throw new AppError(404, 'No installation of the configured GitHub App was found for this repository. Verify owner/repository, install this App on the repository or add it to the selected repositories, and approve any pending organization request. Then retry.');
+    if (status === 401) throw new AppError(503, 'GitHub App authentication failed. Verify githubAppId and githubPrivateKey in Secrets Manager, wait up to 60 seconds for configuration refresh, then retry.');
+    throw new AppError(502, 'Could not look up the GitHub App installation. Check App credentials, organization access restrictions and GitHub availability or rate limits, then retry.');
+  }
+}
 const memberHeaders = { accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2026-03-10' };
 const collaboratorProfiles = new Map<string, { profile: MemberCandidate; expires: number }>();
 export async function listRepositoryCollaborators(pipeline: Pipeline, page: number): Promise<CollaboratorPage> {

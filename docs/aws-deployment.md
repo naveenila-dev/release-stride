@@ -191,7 +191,7 @@ Use this procedure for existing Apps, remote/headless setup, or recovery.
    The helper stores the key as a JSON string in Secrets Manager without printing it. Keep the downloaded key private; do not commit it.
 
 7. Choose **Install App**, select your GitHub account/organization, and grant access only to the repositories you want the pipeline to manage.
-8. Note the numeric **installation ID** in the installation settings URL. You enter this ID when creating a pipeline in the app.
+8. Note the numeric **installation ID** in the installation settings URL. Pipeline creation can find this ID from owner/repository using **Find App installation**; manual entry remains available.
 
 After deployment, check the GitHub App's **Advanced → Recent deliveries**: a ping should return HTTP 200. Create a work item, fetch/check out its branch in your editor, commit a change and push. Confirm the push delivery returns 200 and a PR opens into the first stage. Initial branch creation without new commits does not open a PR. The board refreshes automatically; the PR number will appear in Sync PR.
 
@@ -217,7 +217,7 @@ Pipeline creation reports recovery steps for repository authentication, installa
 
 If branch setup fails partway through (permissions, rules, or timeout), branches already created remain in GitHub. Correct the issue and retry pipeline creation; the app reuses existing branches without resetting them.
 
-Open the app and sign in with your admin email. Allow up to 60 seconds after secret changes. Choose **New pipeline**, enter the repository as `owner/repository`, its installation ID, member emails, and stage order. You can create multiple pipelines, including different installations/repositories.
+Open the app and sign in with your admin email. Allow up to 60 seconds after secret changes. Choose **New pipeline**, enter the repository as `owner/repository`, choose **Find App installation** to fill its installation ID (or enter it manually), then add member emails and stage order. The administrator-only lookup reads the configured repository App installation using [GitHub’s repository installation endpoint](https://docs.github.com/en/rest/apps/apps#get-a-repository-installation-for-the-authenticated-app). It does not install the App or change repository access; missing installations, suspended access, credentials and transient failures include recovery guidance. Demo results are labeled simulated. Changing the repository clears the previous ID; pipeline creation still verifies repository identity, squash-only settings and branch access. You can create multiple pipelines, including different installations/repositories.
 
 Developers must have their own GitHub access to clone/push branches and resolve conflicts. Google app sign-in alone does not grant GitHub repository access.
 

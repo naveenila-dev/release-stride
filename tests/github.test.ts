@@ -3,7 +3,7 @@ import type { Pipeline, WorkItem } from '../src/shared/types.js';
 const mocks = vi.hoisted(() => ({ config: vi.fn(), listCollaborators: vi.fn(), getByUsername: vi.fn(), get: vi.fn(), getCommit: vi.fn(), merge: vi.fn(), getCollaboratorPermissionLevel: vi.fn(), addCollaborator: vi.fn(), getBranch: vi.fn(), paginate: vi.fn(), list: vi.fn(), update: vi.fn(), createRef: vi.fn(), create: vi.fn(), compareCommitsWithBasehead: vi.fn() }));
 vi.mock('../src/server/config.js', () => ({ config: mocks.config }));
 vi.mock('@octokit/rest', () => ({ Octokit: class { users = { getByUsername: mocks.getByUsername }; repos = mocks; git = { createRef: mocks.createRef }; paginate = mocks.paginate; pulls = { get: mocks.get, merge: mocks.merge, list: mocks.list, update: mocks.update, create: mocks.create }; } }));
-import { listRepositoryCollaborators, lookupGithubMember, ensureRepositoryCollaborator, closeDevelopmentPullRequests, prepareRepository, ensureDevelopmentPullRequest, mergePullRequest } from '../src/server/github.js';
+import { findRepositoryInstallation, listRepositoryCollaborators, lookupGithubMember, ensureRepositoryCollaborator, closeDevelopmentPullRequests, prepareRepository, ensureDevelopmentPullRequest, mergePullRequest } from '../src/server/github.js';
 const pipeline: Pipeline = { id: 'test', name: 'Test', repository: 'owner/repo', installationId: 1, stages: [{ name: 'Integration', branch: 'integration' }, { name: 'Production', branch: 'main' }], members: ['developer@example.com'], active: true, version: 1, createdAt: '' };
 beforeEach(() => {
   vi.resetAllMocks();
@@ -341,4 +341,9 @@ describe('repository collaborator discovery', () => {
     mocks.listCollaborators.mockRejectedValue({ status: 403 });
     await expect(listRepositoryCollaborators(directoryPipeline(), 1)).rejects.toMatchObject({ status: 502, message: expect.stringContaining('Could not load GitHub collaborators') });
   });
+});
+
+it('explains missing App credentials before attempting installation discovery', async () => {
+  mocks.config.mockResolvedValue({ githubAppId: '', githubPrivateKey: '' });
+  await expect(findRepositoryInstallation('owner/repo')).rejects.toMatchObject({ status: 503, message: expect.stringContaining('Secrets Manager') });
 });

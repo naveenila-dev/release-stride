@@ -321,3 +321,11 @@ describe('GitHub reconciliation API', () => {
     expect((await call(prefix)).data.activity.some((a: { message: string }) => a.message.includes('Acknowledged GitHub'))).toBe(true);
   });
 });
+
+it('simulates administrator installation discovery without changing pipelines', async () => {
+  const before = await call('/pipelines');
+  expect(await call('/github/installation', { repository: 'demo/repo' })).toEqual({ status: 200, data: { installationId: 1, simulated: true } });
+  expect((await call('/github/installation', { repository: 'demo/repo' }, 'developer')).status).toBe(403);
+  expect((await call('/github/installation', { repository: 'invalid' })).status).toBe(400);
+  expect(await call('/pipelines')).toEqual(before);
+});
