@@ -4,6 +4,11 @@ Use this guide to try the current local demo. Watch the [three-minute narrated w
 
 ## Start the current demo
 
+For an optional runtime that serves the built UI with isolated, expiring visitor
+state, see the [browser preview guide](preview.md). It is unpublished and requires
+a separate hosting review before offering a shared URL; the local development
+server below remains for individual development.
+
 From a checkout of this repository, install Node.js 26+, npm, and Git, then run:
 
 ```bash

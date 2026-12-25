@@ -1,5 +1,6 @@
 import { PipelineForm } from './pipeline-setup';
 import { SignInRecovery } from './sign-in-recovery';
+import { DemoNotice, PreviewReset } from './demo-preview';
 import { UserAccessList } from './user-access';
 import { canPromoteGroup, promotionGroup, promotionSelection, requiredPromotionSelection, togglePromotionSelection } from './promotion';
 import { DependenciesForm, DependencyPicker, DependencySummary } from './dependencies';
@@ -39,7 +40,7 @@ function Brand({ name = 'ReleaseStride', logoUrl }: { name?: string; logoUrl?: s
     <strong>{name}</strong>
   </>;
 }
-function DemoControls({ admin, busy }: { admin: boolean; busy: boolean }) {
+function DemoControls({ admin, busy, preview }: { admin: boolean; busy: boolean; preview?: boolean }) {
   const [scenario, setScenario] = useState<DemoScenario>('overview');
   const [active, setActive] = useState<DemoScenario | null>(null);
   const [resetting, setResetting] = useState(false), [error, setError] = useState('');
@@ -54,12 +55,12 @@ function DemoControls({ admin, busy }: { admin: boolean; busy: boolean }) {
       try { await request('/demo-scenario', { scenario }); window.location.assign('/'); }
       catch (error: any) { setError(error.message); setResetting(false); }
     }}>{resetting ? 'Resetting…' : 'Load / reset scenario'}</button> : <span>View as admin to reset scenarios.</span>}</div>
-    <p role="status">{guidance}</p><p>Loading replaces all local demo data for every tab. Git stages show branch progress; deployment outcomes are simulated examples.</p>
+    <p role="status">{guidance}</p><p>{preview ? 'Loading replaces simulation data for tabs sharing your browser session; other visitors are unaffected.' : 'Loading replaces all local demo data for every tab.'} Git stages show branch progress; deployment outcomes are simulated examples.</p>
     {error && <p role="alert">{error}</p>}
   </section>;
 }
 function App() {
-  const [identity, setIdentity] = useState<{ user: User; demo: boolean } | null>(null), [loaded, setLoaded] = useState(false);
+  const [identity, setIdentity] = useState<{ user: User; demo: boolean; preview?: boolean } | null>(null), [loaded, setLoaded] = useState(false);
   const [demoRuntime, setDemoRuntime] = useState(false);
   const [pipelines, setPipelines] = useState<Pipeline[]>([]), [selectedPipeline, setSelectedPipeline] = useState('');
   const currentPipeline = useRef(selectedPipeline); currentPipeline.current = selectedPipeline;
@@ -75,7 +76,7 @@ function App() {
     return () => window.removeEventListener('session-expired', expire);
   }, []);
   const refresh = useCallback(async () => {
-    const nextIdentity = await request<{ user: User; demo: boolean }>('/me');
+    const nextIdentity = await request<{ user: User; demo: boolean; preview?: boolean }>('/me');
     if (nextIdentity.user.role !== 'admin') setDialog(current => current?.type === 'setup' ? null : current);
     setIdentity(current => current && JSON.stringify(current) === JSON.stringify(nextIdentity) ? current : nextIdentity);
     setOrganization(await request<Organization>('/organization'));
@@ -83,7 +84,7 @@ function App() {
     if (selectedPipeline) { const next = await request<Board>(`/pipelines/${selectedPipeline}`); if (currentPipeline.current === selectedPipeline) setBoard(next); }
     else if (all.length) setSelectedPipeline(all[0].id);
   }, [selectedPipeline]);
-  useEffect(() => { request<{ user: User; demo: boolean }>('/me').then(value => { setIdentity(value); setDemoRuntime(value.demo); }).catch(() => {}).finally(() => setLoaded(true)); }, []);
+  useEffect(() => { request<{ user: User; demo: boolean; preview?: boolean }>('/me').then(value => { setIdentity(value); setDemoRuntime(value.demo); }).catch(() => {}).finally(() => setLoaded(true)); }, []);
   useEffect(() => { setSelected([]); }, [selectedPipeline]);
   useEffect(() => {
     if (!identity) return;
@@ -108,7 +109,7 @@ function App() {
   const openRequests = board?.requests.filter(r => r.status === 'open' && (admin || r.assigneeEmail === identity.user.email)) ?? [];
   return <div className="shell">
     <main><header className="topbar"><a className="organization-brand" href="/" aria-label={`${organizationName} home`}><Brand name={organizationName} logoUrl={organization.logoUrl.trim()}/></a><div className="topbar-right"><span className="role">{admin ? 'Administrator' : manager ? 'Release manager' : 'Developer'}</span><Dropdown label="User profile options" trigger={<span className="avatar">{identity.user.name.slice(0, 1).toUpperCase()}</span>}><div className="profile-menu-info"><strong>{identity.user.name}</strong><small>{identity.user.email}</small></div><button onClick={() => setDialog({ type: 'profile' })}>View Profile</button>{admin && <><button onClick={() => setDialog({ type: 'onboarding' })}>First-run checklist</button><button onClick={() => setDialog({ type: 'setup' })}>Setup</button></>}<a href="/api/auth/signout">Sign Out</a></Dropdown></div></header>
-      {identity.demo && <><div className="demo-banner"><span>LOCAL DEMO · GitHub and AWS actions are simulated. Data is local and resets on restart or scenario load.</span><button onClick={() => act(async () => { await request('/demo-role', { role: admin ? 'developer' : 'admin' }); setIdentity(await request('/me')); })} disabled={busy}>View as {admin ? 'developer' : 'admin'} ↗</button></div><DemoControls admin={admin} busy={busy}/></>}
+      {identity.demo && <><div className="demo-banner"><DemoNotice preview={identity.preview}/>{identity.preview && <PreviewReset/>}<button onClick={() => act(async () => { await request('/demo-role', { role: admin ? 'developer' : 'admin' }); setIdentity(await request('/me')); })} disabled={busy}>View as {admin ? 'developer' : 'admin'} ↗</button></div><DemoControls admin={admin} busy={busy} preview={identity.preview}/></>}
       <div className="content"><div className="page-heading"><div className="pipeline-picker"><label htmlFor="pipeline-select">Pipeline</label><h1><select id="pipeline-select" value={selectedPipeline} disabled={!pipelines.length} onChange={e => { setBoard(null); setSelected([]); setSelectedPipeline(e.target.value); }}>{!pipelines.length && <option value="">Your pipelines</option>}{pipelines.map(p => <option key={p.id} value={p.id}>{p.name}{p.active ? '' : ' (inactive)'}</option>)}</select></h1></div><div className="heading-actions">{admin && <button className="button" onClick={() => setDialog({ type: 'onboarding' })}>First-run checklist</button>}{admin && <button className="button" onClick={() => setDialog({ type: 'pipeline' })}>+ New pipeline</button>}<button className="button primary" disabled={!pipeline?.active || busy} onClick={() => setDialog({ type: 'item' })}>+ New work item</button></div></div>
       {error && <div className="error" role="alert">{error}<button aria-label="Dismiss error" onClick={() => setError('')}>×</button></div>}
       {!pipeline || !board ? <div className="empty"><h2>{pipelines.length ? 'Loading pipeline…' : 'Your next release starts here.'}</h2><p>{admin ? 'Create a pipeline and connect a GitHub repository to get started.' : 'Ask your administrator to add you to a pipeline.'}</p>{admin && <button className="button primary" onClick={() => setDialog({ type: 'pipeline' })}>Create pipeline</button>}</div> : <>

@@ -131,6 +131,11 @@ Versioned source releases use the [release checklist](docs/releases.md), includi
 
 ## First-version boundaries
 
+An optional [browser preview runtime](docs/preview.md) serves the built UI with
+separate, expiring simulation state for each visitor. Build, then run
+`npm run preview` to evaluate it locally. It uses no live integrations and has
+not been published as a shared service.
+
 - GitHub.com is the repository provider. Issue keys are entered manually; Jira/GitHub Issues synchronization is not included.
 - Repository settings must allow **squash merging only**. Configure branch protection, reviews, and required CI checks in GitHub. Promote merges PRs through the GitHub API after those rules are satisfied.
 - Work items promoted together share a squash commit and must continue together in later stages. The board labels promotion groups with their reference keys and selects or deselects the whole group when you toggle any member. Card promotion actions also include the whole group. Active promotion PRs are grouped before they merge. Search hides cards without removing them from the selection; the selection summary lists all selected keys and the number hidden by search. Declared work-item dependencies are enforced and ordered as described below. Semantic dependency detection is not included.
