@@ -1,5 +1,6 @@
 import { reconcileGithub } from './reconciliation.js';
 import { onboarding } from './onboarding.js';
+import { appInstallationUrl } from './github.js';
 import { integrationHealth } from './integration-health.js';
 import { deploymentTracking, demoDeploymentTracking } from './deployments.js';
 import { queuePromotion, recordPromotion } from './promotions.js';
@@ -96,6 +97,10 @@ async function handle(request: Request): Promise<Response> {
     await save('ORG', `USER#${email}`, { ...existing, role: 'admin', version: existing.version + 1 }, existing.version);
     await activity('organization', user.email, `Granted administrator access to ${email}.`);
     return json({ ok: true });
+  }
+  if (path === '/api/github/app-installation' && method === 'GET') {
+    requireAdmin(user);
+    return json({ installationUrl: demo ? null : await appInstallationUrl(), simulated: demo });
   }
   if (path === '/api/github/installation' && method === 'POST') {
     requireAdmin(user);

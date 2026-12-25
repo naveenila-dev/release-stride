@@ -10,6 +10,24 @@ export async function installation(pipeline: Pipeline) {
   return new Octokit({ authStrategy: createAppAuth, auth: { appId: c.githubAppId, privateKey: c.githubPrivateKey, installationId: pipeline.installationId }, request: { timeout: 15_000 } });
 }
 const githubStatus = (error: unknown) => typeof error === 'object' && error !== null && 'status' in error ? error.status : undefined;
+// Resolve the configured repository App, never the separate OAuth sign-in App.
+export async function appInstallationUrl(): Promise<string> {
+  const c = await config();
+  if (!c.githubAppId || !c.githubPrivateKey) throw new AppError(503, 'Configure githubAppId and githubPrivateKey in Secrets Manager first, or register a new repository App with npm run register:github. GitHub sign-in credentials are separate.');
+  try {
+    const gh = new Octokit({ authStrategy: createAppAuth, auth: { appId: c.githubAppId, privateKey: c.githubPrivateKey }, request: { timeout: 5000 } });
+    const { data } = await gh.apps.getAuthenticated();
+    // Construct an allowlisted GitHub URL instead of returning provider URLs.
+    if (!data || String(data.id) !== c.githubAppId || typeof data.slug !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/i.test(data.slug) || data.slug.length > 100) {
+      throw new AppError(502, 'GitHub did not return the configured App identity. Verify githubAppId and githubPrivateKey, then retry.');
+    }
+    return `https://github.com/apps/${data.slug}/installations/new`;
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    if (githubStatus(error) === 401) throw new AppError(503, 'GitHub App authentication failed. Verify githubAppId and githubPrivateKey in Secrets Manager, wait up to 60 seconds for configuration refresh, then retry.');
+    throw new AppError(502, 'Could not read the configured GitHub App. Check App credentials, GitHub availability and rate limits, then retry.');
+  }
+}
 // This endpoint uses App JWT authentication, without an installation token.
 export async function findRepositoryInstallation(repository: string): Promise<number> {
   const c = await config();

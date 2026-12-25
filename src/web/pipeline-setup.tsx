@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import type { Stage } from '../shared/types';
+import { AppInstallationHelp } from './app-installation';
 
 export function PipelineForm({ onSubmit, busy }: { onSubmit: (data: unknown) => void; busy: boolean }) {
   const [stages, setStages] = useState<Stage[]>([{ name: 'Integration', branch: 'integration' }, { name: 'UAT', branch: 'uat' }, { name: 'Staging', branch: 'staging' }, { name: 'Production', branch: 'main' }]);
@@ -35,6 +36,7 @@ export function PipelineForm({ onSubmit, busy }: { onSubmit: (data: unknown) => 
     <p className="hint">Enter owner/repository, then find the configured GitHub App installation, or enter its ID manually. This lookup only reads GitHub; it does not install the App or change repository access. GitHub sign-in is separate.</p>
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
+    <AppInstallationHelp busy={busy || lookingUp}/>
     <label>Member emails<textarea name="members" required placeholder="developer@company.com, colleague@company.com"/></label>
     <p className="hint">Existing repository collaborators will appear in Manage members after creation. These emails grant sign-in access immediately after the pipeline is created. Members must use the same verified email in Google or GitHub.</p>
     <label>Stages · in promotion order</label>

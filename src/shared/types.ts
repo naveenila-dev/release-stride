@@ -81,3 +81,4 @@ export type WorkerRecovery = {
   worker: { state: string; phase?: string; terminal: boolean; buildId?: string; startedAt?: string; endedAt?: string; logsUrl?: string; lastUpdateAt?: string };
   canReconcile: boolean; canCancel: boolean; guidance: string[];
 };
+export interface AppInstallationGuide { simulated: boolean; installationUrl: string | null }
