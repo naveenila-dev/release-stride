@@ -226,6 +226,12 @@ Grant the GitHub App **Deployments: Read-only** and **Actions: Read-only**, then
 
 ## GitHub reconciliation and drift alerts
 
+Integration health also inspects up to 20 recent GitHub App delivery summaries,
+matching the pipeline installation and verified repository. It reports the latest
+matching HTTP outcome with recovery guidance. HTTP acceptance and recorded signed
+processing remain separate evidence; missing matches are unknown. Redelivery stays
+manual. See [delivery diagnostics and limits](docs/aws-deployment.md#integration-health-and-diagnostic-reports).
+
 Open **Pipeline details → Check GitHub integration** as administrator or pipeline release manager for read-only checks of installation access, approved permissions, event subscriptions, webhook callback/JSON/SSL settings, squash-only settings and configured stage branches. The webhook callback is compared with configured `appUrl`; Active and successful delivery still require verification. The panel shows the latest recorded matching signed event separately from the reconciliation snapshot and explains failed or unconfirmed processing. **Download redacted report** exports check results and timestamps without repository names, branch names, people, installation IDs, URLs, event payloads or credentials. Demo results are labeled simulated. See [integration health and recovery](docs/aws-deployment.md#integration-health-and-diagnostic-reports).
 
 Signed **Push**, **Pull request**, and **Branch or tag deletion** webhooks reconcile active pipelines against live GitHub state. Squash merges made directly in GitHub advance development cards or complete the matching promotion and release its lock. Reconciliation verifies repository, PR branches, single-parent squash commits, and continued presence on the target stage before updating cards. It does not queue another stage automatically; select the ready cards and Promote to continue.

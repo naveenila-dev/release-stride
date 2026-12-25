@@ -24,7 +24,7 @@ export function IntegrationHealthPanel({ pipelineId }: { pipelineId: string }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   return <section className="readiness-panel" aria-label="Integration health" aria-busy={loading}>
-    <p>Read-only checks of GitHub access and recorded webhook processing. These checks do not change repository settings, branches, reviews or Git progress.</p>
+    <p>Read-only checks of GitHub access, recent GitHub delivery outcomes and recorded webhook processing. These checks do not change repository settings, branches, reviews or Git progress.</p>
     <div className="onboarding-actions"><button className="button" disabled={loading} onClick={() => setRevision(value => value + 1)}>Refresh integration health</button><button className="button" disabled={loading || !data} onClick={download}>Download redacted report</button></div>
     <p className="muted">The report contains check results and timestamps. Repository, branch and pipeline names, people, installation IDs, payloads and credentials are omitted. Review it before sharing.</p>
     {loading && <p role="status">Checking integration health…</p>}
@@ -49,6 +49,6 @@ export function IntegrationHealthSnapshot({ data }: { data: IntegrationHealth })
     <ul className="readiness-checks">{data.checks.map(check => <li key={check.id}><span className={`item-status ${check.status === 'failed' ? 'failed' : check.status === 'warning' ? 'running' : ''}`}>{check.status}</span><span><strong>{check.title}</strong><small>{check.detail}</small></span></li>)}</ul>
     <dl><dt>Latest recorded signed event</dt><dd>{data.webhook ? `${data.webhook.event} · ${data.webhook.outcome} · received ${data.webhook.receivedAt}${data.webhook.finishedAt ? ` · finished ${data.webhook.finishedAt}` : ''}` : 'No matching delivery recorded'}</dd>
       <dt>Last reconciliation</dt><dd>{data.reconciliation.checkedAt ?? 'Not recorded'}</dd><dt>Outstanding reconciliation alerts</dt><dd>{data.reconciliation.unacknowledgedAlerts}</dd></dl>
-    <p>A quiet repository may have no recent events. Inspect GitHub App Recent deliveries after a test push to verify delivery. Sign-in and repository access are configured separately. Required reviews, checks and branch protections remain authoritative.</p>
+    <p>A quiet repository may have no recent events. GitHub HTTP delivery and recorded signed processing are separate evidence; neither proves every event arrived. Inspect GitHub App Recent deliveries after a test push to verify delivery. Sign-in and repository access are configured separately. Required reviews, checks and branch protections remain authoritative.</p>
   </>;
 }
