@@ -1,4 +1,5 @@
 import { PipelineForm } from './pipeline-setup';
+import { SignInRecovery } from './sign-in-recovery';
 import { UserAccessList } from './user-access';
 import { canPromoteGroup, promotionGroup, promotionSelection, requiredPromotionSelection, togglePromotionSelection } from './promotion';
 import { DependenciesForm, DependencyPicker, DependencySummary } from './dependencies';
@@ -206,7 +207,9 @@ function Modal({ title, children, onClose, busy }: { title: string; children: Re
   }, [busy, onClose]);
   return <div className="modal-backdrop"><section ref={element} className="modal" role="dialog" aria-modal="true" aria-label={title}><div className="modal-heading"><h2>{title}</h2><button aria-label="Close dialog" disabled={busy} onClick={onClose}>×</button></div>{children}</section></div>;
 }
-createRoot(document.getElementById('root')!).render(<App/>);
+createRoot(document.getElementById('root')!).render(window.location.pathname === '/' && new URLSearchParams(window.location.search).has('error')
+  ? <SignInRecovery error={new URLSearchParams(window.location.search).get('error')}/>
+  : <App/>);
 
 function Dropdown({ label, trigger, children }: { label: string; trigger: React.ReactNode; children: React.ReactNode }) {
   const ref = useRef<HTMLDetailsElement>(null);

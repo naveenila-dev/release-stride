@@ -1,4 +1,5 @@
 import { credentialPair } from './sign-in-setup.js';
+import { signInFailure } from '../shared/sign-in-recovery.js';
 import { Auth, type AuthConfig } from '@auth/core';
 import Google from '@auth/core/providers/google';
 import GitHub from '@auth/core/providers/github';
@@ -23,6 +24,7 @@ async function settings(): Promise<AuthConfig> {
   const c = await config();
   return {
     secret: c.authSecret, trustHost: true, basePath: '/api/auth',
+    pages: { error: '/' },
     session: { strategy: 'jwt', maxAge: 8 * 60 * 60 },
     providers: [
       ...(credentialPair(c.googleClientId, c.googleClientSecret) === 'present' ? [Google({ clientId: c.googleClientId, clientSecret: c.googleClientSecret, authorization: { params: { scope: 'openid email profile', prompt: 'select_account' } } })] : []),
@@ -64,7 +66,17 @@ async function settings(): Promise<AuthConfig> {
     }
   };
 }
-export async function authRoute(request: Request) { return Auth(request, await settings()); }
+export async function authRoute(request: Request) {
+  const url = new URL(request.url);
+  const options = await settings();
+  // Keep Auth.js's provider selection and CSRF handling. Its sign-in failures
+  // otherwise land back on the generic provider page rather than pages.error.
+  if (request.method === 'GET' && url.pathname === '/api/auth/signin' && (url.searchParams.has('error') || !options.providers.length)) {
+    const failure = signInFailure(options.providers.length ? url.searchParams.get('error') : 'Configuration');
+    return Response.redirect(new URL(`/?error=${failure.code}`, url.origin));
+  }
+  return Auth(request, options);
+}
 export async function registerUser(user: User, sessionVersion?: number): Promise<User> {
   const c = await config();
   for (let attempt = 0; attempt < 4; attempt++) {

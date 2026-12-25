@@ -149,6 +149,13 @@ For failed branch creation, discard retains any existing remote PRs because the 
 
 ## Account access and session revocation
 
+Failed sign-ins that return to the app offer public recovery guidance for access,
+callback, configuration and expired-request errors, with a fresh sign-in retry.
+An installation with no complete OAuth credential pair shows setup guidance.
+The page describes possible causes without revealing account state; see
+[first sign-in recovery](docs/first-release.md#1-configure-providers) for operator
+checks and limits.
+
 Open **Organization setup → App accounts and administrators** as an administrator. For an account that has signed in, review and confirm **Disable account**, **Enable account**, **Revoke sessions**, or **Remove administrator role**. Changes use the saved account version; cancel and review again if another update made it stale. Disabled accounts cannot receive a new administrator grant until enabled.
 
 Disabling blocks that email even if pipeline membership, an allowlist or the configured Google domain normally admits it. Revoking sessions invalidates existing sessions across Google and GitHub for the same email. Removing the administrator role removes its saved organization grant and invalidates existing sessions. Every successful access action advances the saved session generation. Re-enabling permits a fresh sign-in through an existing admission route; old sessions remain invalid. Ordinary profile updates preserve access state and cannot restore a revoked grant. The UI returns to sign-in after a 401 and refreshes effective identity with its normal polling.

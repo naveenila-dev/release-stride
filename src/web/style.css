@@ -221,3 +221,4 @@ main{margin:0;width:100%;min-width:0}
 .access-review h4 { overflow-wrap: anywhere; }
 .access-user { flex-wrap: wrap; }
 .access-user small { display: block; overflow-wrap: anywhere; }
+.sign-in-recovery ol{padding-left:24px;color:#455674;line-height:1.7}.sign-in-recovery li{margin:18px 0}.sign-in-recovery .button{white-space:normal}.sign-in-recovery h1{font-size:clamp(28px,3vw,40px)}
