@@ -1,6 +1,7 @@
 import { reconcileGithub } from './reconciliation.js';
 import { onboarding } from './onboarding.js';
 import { appInstallationUrl } from './github.js';
+import { reassignWorkItem, reassignmentSchema } from './reassignment.js';
 import { integrationHealth } from './integration-health.js';
 import { deploymentTracking, demoDeploymentTracking } from './deployments.js';
 import { queuePromotion, recordPromotion } from './promotions.js';
@@ -238,6 +239,12 @@ async function handle(request: Request): Promise<Response> {
     await save(pk, `ITEM#${id}`, { ...item, version: 2 }, 1);
     await activity(pipeline.id, user.email, `${data.key}: ${item.status === 'failed' ? 'branch creation failed' : 'created branch ' + item.branch}${ownerEmail !== user.email ? ' for ' + ownerEmail : ''}.`);
     return json(item, item.status === 'failed' ? 502 : 201);
+  }
+  const ownerMatch = tail.match(/^\/items\/([^/]+)\/owner$/);
+  if (ownerMatch && method === 'POST') {
+    requireReleaseManager(user, pipeline);
+    await reassignWorkItem(pipeline.id, ownerMatch[1], user, reassignmentSchema.parse(await body(request)));
+    return json({ ok: true, simulated: demo });
   }
   const dependenciesMatch = tail.match(/^\/items\/([^/]+)\/dependencies$/);
   if (dependenciesMatch && method === 'POST') {

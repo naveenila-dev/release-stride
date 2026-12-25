@@ -13,7 +13,7 @@ export function UserAccessReview({ review, busy, onConfirm, onCancel }: { review
       : review.action === 'enable' ? 'Allows fresh sign-in if this email is still admitted. Saved roles and memberships take effect again. Previously revoked sessions remain invalid.'
       : review.action === 'revoke-admin' ? 'Removes the saved organization administrator grant and invalidates existing sessions. Explicit pipeline release-manager assignments still apply after fresh sign-in.'
       : 'Invalidates all existing app sessions for this email across sign-in providers. The user can sign in again if still admitted. Requests already authorized may finish.'}</p>
-    <p>Pipeline memberships, work ownership, GitHub collaborators and repository invitations are retained. Review them separately when offboarding. Cancel and review again if the saved account changes.</p>
+    <p>Pipeline memberships, work ownership, GitHub collaborators and repository invitations are retained. Use Reassign owner on open work cards and review membership and repository access separately when offboarding. Cancel and review again if the saved account changes.</p>
     <div className="onboarding-actions"><button className="button danger" disabled={busy} onClick={onConfirm}>Confirm {accessLabels[review.action].toLowerCase()}</button><button className="button" disabled={busy} onClick={onCancel}>Cancel</button></div>
   </section>;
 }
