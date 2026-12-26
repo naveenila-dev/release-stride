@@ -30,7 +30,9 @@ export type ConflictRequest = {
   status: 'open' | 'resolved'; createdAt: string; version: number;
 };
 export type Activity = { id: string; pipelineId: string; actor: string; message: string; createdAt: string; version: number };
-export type RegisteredUser = User & { version: number; pendingSignIn?: boolean };
+export type RegisteredUser = User & { version: number; pendingSignIn?: boolean; disabled?: boolean; sessionVersion?: number };
+export type UserDirectoryEntry = RegisteredUser & { bootstrapAdmin?: boolean };
+export type UserAccessAction = 'disable' | 'enable' | 'revoke-sessions' | 'revoke-admin';
 export type Organization = { name: string; logoUrl: string; version: number };
 export type GithubAlert = { key: string; kind: 'pr_closed' | 'pr_invalid' | 'branch_deleted' | 'branch_moved'; message: string; createdAt: string; acknowledgedAt?: string };
 export type GithubState = { heads: Record<string, string>; alerts: GithubAlert[]; checkedAt: string; version: number };
@@ -79,3 +81,4 @@ export type WorkerRecovery = {
   worker: { state: string; phase?: string; terminal: boolean; buildId?: string; startedAt?: string; endedAt?: string; logsUrl?: string; lastUpdateAt?: string };
   canReconcile: boolean; canCancel: boolean; guidance: string[];
 };
+export interface AppInstallationGuide { simulated: boolean; installationUrl: string | null }

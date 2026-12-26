@@ -15,6 +15,7 @@
   "scripts": {
     "check": "npm run typecheck && npm test && npm run test:deployment && npm run build && npm run synth:offline",
     "dev": "node scripts/dev.mjs",
+    "preview": "node scripts/preview.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build": "vite build && node scripts/build.mjs",

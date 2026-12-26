@@ -72,7 +72,7 @@ If another session uses the default ports, stop it in its terminal or choose fre
 
 **Release managers and administrators can create work on behalf of pipeline members.** Choose the work item owner in the creation form; members awaiting their first sign-in can also be selected. Developers create their own work by default. The selected member owns development actions and conflict requests, while activity records who created the branch. Copy the branch name from its card to share it through your company’s communication channels.
 
-**Pipeline setup creates missing stage branches automatically.** For `integration → uat → staging → main`, it creates `staging` from `main`, `uat` from `staging`, then `integration` from `uat`. Existing branches keep their current heads. The final branch (for example `main`) must exist as the base. Use **Find App installation** with owner/repository to fill the installation ID, or enter it manually. This administrator-only lookup reads access without installing the App; demo results are simulated. Setup errors explain how to repair repository App credentials, installation selection, permissions and failed branch reads. Repository identity and complete squash-only settings are verified before creating branches. If setup partially fails, existing and newly created branches are retained so you can retry.
+**Pipeline setup creates missing stage branches automatically.** For `integration → uat → staging → main`, it creates `staging` from `main`, `uat` from `staging`, then `integration` from `uat`. Existing branches keep their current heads. The final branch (for example `main`) must exist as the base. Use **Find App installation** with owner/repository to fill the installation ID, or enter it manually. If access is missing, choose **Need to install or configure repository access?** in New pipeline or the first-run checklist to find the configured repository App’s installation page. Review the owner and selected repositories in GitHub, obtain organization approval if needed, then return and retry **Find App installation**. These administrator-only helpers read App identity/access; repository approval remains in GitHub and demo results are simulated. Setup errors explain how to repair repository App credentials, installation selection, permissions and failed branch reads. Repository identity and complete squash-only settings are verified before creating branches. If setup partially fails, existing and newly created branches are retained so you can retry.
 
 **A stage represents a Git branch.** The board records Git promotion; **Check deployments** separately shows recorded environment outcomes for the exact current stage commit. Configure deployment and environment approval workflows in each connected repository. A merged PR does not by itself mean an environment was deployed successfully.
 
@@ -131,21 +131,57 @@ Versioned source releases use the [release checklist](docs/releases.md), includi
 
 ## First-version boundaries
 
+An optional [browser preview runtime](docs/preview.md) serves the built UI with
+separate, expiring simulation state for each visitor. Build, then run
+`npm run preview` to evaluate it locally. It uses no live integrations and has
+not been published as a shared service.
+
 - GitHub.com is the repository provider. Issue keys are entered manually; Jira/GitHub Issues synchronization is not included.
 - Repository settings must allow **squash merging only**. Configure branch protection, reviews, and required CI checks in GitHub. Promote merges PRs through the GitHub API after those rules are satisfied.
 - Work items promoted together share a squash commit and must continue together in later stages. The board labels promotion groups with their reference keys and selects or deselects the whole group when you toggle any member. Card promotion actions also include the whole group. Active promotion PRs are grouped before they merge. Search hides cards without removing them from the selection; the selection summary lists all selected keys and the number hidden by search. Declared work-item dependencies are enforced and ordered as described below. Semantic dependency detection is not included.
 - One active promotion per pipeline; this personal-account deployment runs one CodeBuild worker at a time across pipelines. A promotion holds its lock until completed or canceled.
 - Conflicts create in-app requests. Email, Slack, and GitHub notification delivery are not included.
 - PR creation uses signed GitHub push webhooks. Each Promote action merges the current PR and queues the following stage PR automatically. GitHub can block merges pending required reviews, checks, or conflict resolution; resolve the blocker and retry Promote. Failed webhook deliveries can be redelivered in GitHub; the next push also retries PR discovery/creation.
-- Pipeline stages are fixed after creation. The Manage members tab allows admins/release managers to manage membership and release-manager assignments. Saved pipeline member emails grant sign-in access before the first login; Google/GitHub must verify the matching email. Setup lets administrators grant admin access to existing users; automatic invitation emails, admin revocation, and pipeline deletion are not included.
+- Pipeline stages are fixed after creation. The Manage members tab allows admins/release managers to manage membership and release-manager assignments. Saved pipeline member emails grant sign-in access before the first login; Google/GitHub must verify the matching email. Setup lets administrators manage account access and saved admin grants. Administrators and release managers can reassign open work from the card menu, including its open conflict requests. Automatic invitation emails and pipeline deletion are not included.
 - Installation needs one bootstrap administrator (`--admin-email`). Administrators automatically have release-manager access to every pipeline, including new pipelines. Additional release managers are scoped to each pipeline and can be any existing member. Setup remains restricted to administrators.
 - Git workers have a 15-minute limit. Large repositories may need longer builds or a Fargate worker.
 - The board loads pipeline history into memory; add paginated history endpoints before large-scale use.
-- JWT sessions expire after eight hours. Admission changes apply within the config cache interval; there is no per-session revocation UI. Google and GitHub identities remain separate owner IDs, so developers should use the same provider throughout a work item's lifecycle.
+- JWT sessions expire after eight hours. Administrators can revoke all sessions for an email or disable its account, with saved state checked on authenticated requests. Configuration changes still use the config cache interval. Individual browser-session management is not included. Google and GitHub identities remain separate owner IDs, so developers should use the same provider throughout a work item's lifecycle.
 
 See [architecture and workflow](docs/architecture.md), [AWS setup and recovery](docs/aws-deployment.md), and [validation notes](docs/validation.md).
 
 For failed branch creation, discard retains any existing remote PRs because the branch may belong to another change. The app checks all matching PR pages for merged work before discarding.
+
+## Account access and session revocation
+
+Failed sign-ins that return to the app offer public recovery guidance for access,
+callback, configuration and expired-request errors, with a fresh sign-in retry.
+An installation with no complete OAuth credential pair shows setup guidance.
+The page describes possible causes without revealing account state; see
+[first sign-in recovery](docs/first-release.md#1-configure-providers) for operator
+checks and limits.
+
+Open **Organization setup → App accounts and administrators** as an administrator. For an account that has signed in, review and confirm **Disable account**, **Enable account**, **Revoke sessions**, or **Remove administrator role**. Changes use the saved account version; cancel and review again if another update made it stale. Disabled accounts cannot receive a new administrator grant until enabled.
+
+Disabling blocks that email even if pipeline membership, an allowlist or the configured Google domain normally admits it. Revoking sessions invalidates existing sessions across Google and GitHub for the same email. Removing the administrator role removes its saved organization grant and invalidates existing sessions. Every successful access action advances the saved session generation. Re-enabling permits a fresh sign-in through an existing admission route; old sessions remain invalid. Ordinary profile updates preserve access state and cannot restore a revoked grant. The UI returns to sign-in after a 401 and refreshes effective identity with its normal polling.
+
+Configured `adminEmails` are protected recovery administrators. They cannot be disabled or demoted in the app. An installation operator can change that list in Secrets Manager while retaining another verified recovery administrator; configuration changes can take up to 60 seconds to refresh. Adding a disabled email to this recovery list intentionally restores its recovery access. Clear its disabled flag with **Enable account** before later removing it from recovery configuration. Self-disable and self-demotion require another administrator. Revoking your own sessions requires signing in again.
+
+Account controls retain saved memberships, pipeline release-manager assignments, work ownership, GitHub collaborators and pending repository invitations. Re-enabling restores those saved roles; a demoted administrator can still be an explicitly assigned pipeline release manager. For offboarding, disable every admitted email alias for the person, reassign their open work using the card menu, review memberships, and revoke repository/provider access with the relevant administrators. Repository access can be shared across pipelines. Removing one pipeline membership alone does not remove other admission routes. Accounts awaiting their first sign-in require removing their invitations/admission configuration; the account controls do not create disabled placeholder accounts.
+
+Requests already authorized can finish. Account controls do not cancel Git workers, undo merges, clear other tabs' displayed data retroactively, or revoke Google/GitHub credentials. The local demo bypasses OAuth sessions: disabling is demonstrated, but session revocation requires live sign-in verification. Use **Return to demo administrator** if a role switch reaches a disabled demo account; restart the local API or reset a scenario to restore demo state.
+
+Deploy the API and frontend together. No schema migration or new AWS/GitHub permissions are required. Existing records and JWTs without a session generation use zero until their first access change. Older APIs ignore these controls; do not roll back to one without arranging equivalent access enforcement.
+
+## Work ownership handoff
+
+As an administrator or pipeline release manager, choose **More actions → Reassign owner** on an open work card. Review the current owner, select another enabled pipeline member, and enter a reason. Invited members who have not signed in can receive work; ensure they can sign in with the saved verified email and have the needed repository access. A disabled former owner can be replaced. Work in its final Git stage, discarded work and branches still being created cannot be reassigned.
+
+The transfer updates the owner and every open conflict request for that item together, and records the previous/new emails, actor and reason in Activity history. Resolved requests keep their historical assignee. Branches, PRs, dependencies, squash groups and stage progress are retained. During a conflict or PR review, the promotion lock remains held and the new assignee can continue the handoff. Queued/running workers, failed workers and unknown locks must finish or be inspected in Worker recovery first. Reassignment does not complete a promotion or establish deployment success.
+
+Close and reopen the form if the work version changes. Concurrent item/request/promotion changes, membership changes, account disabling or lock replacement cancel the entire transfer without partially changing ownership. The API checks the saved pipeline and recipient account in the same transaction as the transfer. No schema migration or additional GitHub/AWS permissions are required; deploy API and frontend together.
+
+Ownership is separate from access: the transfer does not remove the former owner's membership, release-manager role or GitHub access, and it does not grant the new owner repository permissions. Use Manage members for repository access and Organization setup for account revocation. Review other pipelines sharing the repository before revoking GitHub access. Bulk offboarding remains planned.
 
 ## Work item dependencies
 
@@ -204,6 +240,12 @@ The view reads GitHub on demand and rechecks the branch head before returning a 
 Grant the GitHub App **Deployments: Read-only** and **Actions: Read-only**, then approve both on existing installations. Your delivery system must report [GitHub deployments and statuses](https://docs.github.com/en/rest/deployments/deployments); workflows without deployment records show only workflow results. [Workflow runs](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-repository) are filtered by branch and commit. Reads inspect up to 10 recent deployment attempts and 20 workflow runs; larger results are labeled partial. Use GitHub for full history. Local demo outcomes are labeled simulated and make no GitHub requests.
 
 ## GitHub reconciliation and drift alerts
+
+Integration health also inspects up to 20 recent GitHub App delivery summaries,
+matching the pipeline installation and verified repository. It reports the latest
+matching HTTP outcome with recovery guidance. HTTP acceptance and recorded signed
+processing remain separate evidence; missing matches are unknown. Redelivery stays
+manual. See [delivery diagnostics and limits](docs/aws-deployment.md#integration-health-and-diagnostic-reports).
 
 Open **Pipeline details → Check GitHub integration** as administrator or pipeline release manager for read-only checks of installation access, approved permissions, event subscriptions, webhook callback/JSON/SSL settings, squash-only settings and configured stage branches. The webhook callback is compared with configured `appUrl`; Active and successful delivery still require verification. The panel shows the latest recorded matching signed event separately from the reconciliation snapshot and explains failed or unconfirmed processing. **Download redacted report** exports check results and timestamps without repository names, branch names, people, installation IDs, URLs, event payloads or credentials. Demo results are labeled simulated. See [integration health and recovery](docs/aws-deployment.md#integration-health-and-diagnostic-reports).
 

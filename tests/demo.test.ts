@@ -102,3 +102,10 @@ describe('repeatable local demo scenarios', () => {
     expect(await board()).toEqual(before);
   });
 });
+
+it('keeps App installation guidance simulated and restricted to administrators', async () => {
+  const response = await call('/github/app-installation');
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ simulated: true, installationUrl: null });
+  expect((await call('/github/app-installation', undefined, 'developer')).status).toBe(403);
+});

@@ -22,6 +22,19 @@ Use the checklist's callback URLs for the app origin. Manually verify callbacks,
 consent/audience settings, and your verified, admitted sign-in email. Test a fresh
 sign-in. Credential presence alone does not validate provider-console settings.
 
+Failed sign-ins that reach ReleaseStride show a public recovery screen with a
+retry action. Access-denied guidance covers verified admitted emails (including
+private GitHub addresses), disabled accounts and canceled consent. Callback and
+configuration guidance covers cookies, OAuth credentials, callback registration
+and provider restrictions. If no OAuth credential pair is complete, sign-in opens
+setup recovery instead of an empty provider list. Guidance describes possible
+causes; it does not disclose or verify account state. Share the recovery code and
+attempt time with your administrator, keeping credentials, cookies and callback
+URLs containing codes private. Provider errors shown before returning to the app,
+unreadable/invalid installation secrets and unavailable API/static hosting still
+require operator recovery. Test a fresh live sign-in after repair; the local demo
+bypasses OAuth.
+
 Install the repository GitHub App on the disposable repository created below.
 Confirm the repository permissions and Push, Pull request, and Branch or tag
 deletion subscriptions from the installation guide. Record the installation ID;
@@ -66,7 +79,7 @@ reviewer to approve where required. Install the GitHub App on this selected repo
 ## 3. Create the pipeline
 
 As administrator, choose **+ New pipeline**. Enter the disposable `owner/repository`,
-then choose **Find App installation** to fill the installation ID (or enter it manually).
+then choose **Find App installation** to fill the installation ID (or enter it manually). If the App is not installed or the repository is not selected, choose **Need to install or configure repository access?** to open the configured App’s installation page. Review access and any organization approval in GitHub, then return and retry lookup.
 Add your verified member email and ordered stages, for example
 `integration → uat → main`. The final `main` branch already exists from step 2.
 Saving creates missing stage branches in GitHub and records the pipeline in AWS;

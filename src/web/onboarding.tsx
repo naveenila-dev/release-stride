@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { Onboarding } from '../shared/types';
+import { AppInstallationHelp } from './app-installation';
 const guide = 'https://github.com/naveenila-dev/release-stride/blob/main/docs/first-release.md';
 const example = 'https://github.com/naveenila-dev/release-stride/tree/main/examples/first-release';
 
@@ -42,5 +43,6 @@ export function ChecklistSnapshot({ data }: { data: Onboarding }) {
     <h3>Callback URLs for this app origin</h3><p>Copy these into provider settings. Registration must be verified manually{data.simulated ? '; these local URLs are for simulation/local development only' : ''}.</p>
     <dl><dt>Google sign-in</dt><dd><code>{data.callbacks.google}</code></dd><dt>GitHub sign-in</dt><dd><code>{data.callbacks.github}</code></dd><dt>GitHub App webhook</dt><dd><code>{data.callbacks.webhook}</code></dd></dl>
     <h3>Verify in GitHub and your sign-in provider</h3><ul>{data.manualChecks.map(check => <li key={check}>{check}</li>)}</ul>
+    <AppInstallationHelp busy={false}/>
   </>;
 }

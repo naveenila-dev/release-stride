@@ -2,6 +2,7 @@ import type { GithubState, IntegrationHealth, Pipeline, WebhookObservation } fro
 import { config, demo } from './config.js';
 import { installation, repoArgs } from './github.js';
 import { get } from './store.js';
+import { deliveryInspectionLimit, webhookDeliveryHealth } from './webhook-delivery-health.js';
 
 const requiredPermissions = [
   ['contents', 'write', 'Contents'], ['pull_requests', 'write', 'Pull requests'],
@@ -28,12 +29,19 @@ export async function integrationHealth(pipeline: Pipeline): Promise<Integration
       const request = { timeout: 4000 };
       // auth-app selects App JWT authentication for these App endpoints; repository reads
       // below use the configured installation's token. No write probes are used.
-      const [appResult, repoResult, webhookResult, ...branches] = await Promise.allSettled([
+      const [appResult, repoResult, webhookResult, deliveryResult, ...branches] = await Promise.allSettled([
         gh.apps.getInstallation({ installation_id: pipeline.installationId, request }),
         gh.repos.get({ ...repoArgs(pipeline), request }),
         gh.apps.getWebhookConfigForApp({ request }),
+        gh.apps.listWebhookDeliveries({ per_page: deliveryInspectionLimit, request }),
         ...pipeline.stages.map(stage => gh.repos.getBranch({ ...repoArgs(pipeline), branch: stage.branch, request }))
       ]);
+      if (deliveryResult.status === 'fulfilled') {
+        const repositoryId = repoResult.status === 'fulfilled' && repoResult.value.data.full_name?.toLowerCase() === pipeline.repository.toLowerCase() ? repoResult.value.data.id : undefined;
+        checks.push(webhookDeliveryHealth(deliveryResult.value.data, pipeline.installationId, repositoryId));
+      } else {
+        add('github-webhook-delivery', 'GitHub webhook delivery', 'unknown', 'Could not read GitHub App delivery summaries. Verify App credentials, GitHub availability and rate limits, then retry. Inspect Recent deliveries manually; recorded signed processing remains separate evidence.');
+      }
       if (webhookResult.status === 'fulfilled') {
         const data = webhookResult.value.data;
         let expectedUrl: string | undefined;

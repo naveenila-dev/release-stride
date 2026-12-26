@@ -4,6 +4,11 @@ Use this guide to try the current local demo. Watch the [three-minute narrated w
 
 ## Start the current demo
 
+For an optional runtime that serves the built UI with isolated, expiring visitor
+state, see the [browser preview guide](preview.md). It is unpublished and requires
+a separate hosting review before offering a shared URL; the local development
+server below remains for individual development.
+
 From a checkout of this repository, install Node.js 26+, npm, and Git, then run:
 
 ```bash
@@ -103,3 +108,7 @@ The [project site](https://naveenila-dev.github.io/release-stride/#demo) include
 For assisted trials, ask a team to demonstrate its last release before setting up ReleaseStride. Record the team's existing branch strategy, release preparation time, approval/conflict handoff, and current tools. During the trial, record setup blockers, completed promotions, time spent, and whether the team chooses it for the next release.
 
 Use aggregate or anonymized examples in public feedback. Ask before sharing a team's name, repository details, screenshots, or measured results. A completed demo or GitHub star does not establish recurring use; prioritize teams completing subsequent real releases.
+
+## Try a work ownership handoff
+
+Reset to the **Conflict assigned to owner** scenario as the demo administrator. On WI-401 choose **More actions → Reassign owner**, select `admin@example.com`, and enter a reason. The card owner and open resolution request move together; Activity history records the handoff. Switch to the developer role to confirm the old assignee no longer has a resolution request, then return to the administrator to submit the simulated resolution. The promotion remains locked until completed or canceled. This demonstration uses local state and performs no GitHub access changes.
