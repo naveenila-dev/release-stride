@@ -1,0 +1,120 @@
+WEBVTT
+
+NOTE Script-timed spoken captions. Review pause at 00:40–00:48; end card at 02:48–03:00.
+
+1
+00:00:00.300 --> 00:00:06.030
+ReleaseStride helps GitHub teams choose which changes move through their release branches.
+
+2
+00:00:06.030 --> 00:00:10.805
+Here, each card keeps its owner and work branch visible.
+
+3
+00:00:10.805 --> 00:00:19.400
+This is the local demo: GitHub and AWS actions are simulated, with no live repositories or cloud deployments.
+
+4
+00:00:20.300 --> 00:00:23.095
+Let's load Select two, hold one.
+
+5
+00:00:23.095 --> 00:00:25.890
+All three changes start in Integration.
+
+6
+00:00:25.890 --> 00:00:33.344
+We'll select work items two oh one and two oh two, leaving two oh three unchecked.
+
+7
+00:00:33.344 --> 00:00:39.400
+Promote selected prepares their next stage together, while the other change stays behind.
+
+8
+00:00:48.300 --> 00:00:52.298
+Reaching a branch is different from deploying an application.
+
+9
+00:00:52.298 --> 00:00:54.963
+Open Pipeline details, then Check deployments.
+
+10
+00:00:54.963 --> 00:00:59.849
+This example deliberately shows successful C I alongside a failed deployment.
+
+11
+00:00:59.849 --> 00:01:07.400
+The panel inspects outcomes for an exact commit; it doesn't verify which version is currently serving users.
+
+12
+00:01:08.300 --> 00:01:14.212
+Back on the board, those two promoted changes now share a squash commit.
+
+13
+00:01:14.212 --> 00:01:19.214
+Their cards show a promotion group, because they must continue together.
+
+14
+00:01:19.214 --> 00:01:22.398
+Selecting either card selects the complete group.
+
+15
+00:01:22.398 --> 00:01:27.400
+This keeps later releases consistent with the Git history already created.
+
+16
+00:01:28.300 --> 00:01:31.165
+Now load Conflict assigned to owner.
+
+17
+00:01:31.165 --> 00:01:39.760
+The promotion is blocked on an invoice file, and an in-app resolution request already belongs to its developer.
+
+18
+00:01:39.760 --> 00:01:47.400
+Switch to the developer view to see that request, its destination stage, and the resolution instructions.
+
+19
+00:01:48.300 --> 00:01:57.628
+In a real repository, the developer would resolve the conflicting files, apply the remaining commits in order, and push the branch.
+
+20
+00:01:57.628 --> 00:02:02.958
+Here, Submit resolution simulates that work and prepares a review pull request.
+
+21
+00:02:02.958 --> 00:02:07.400
+The developer still cannot merge into the next release stage.
+
+22
+00:02:08.300 --> 00:02:11.339
+Switch back to administrator and open Promotions.
+
+23
+00:02:11.339 --> 00:02:18.718
+After the required review and checks, Merge and promote moves the resolved work into user acceptance testing.
+
+24
+00:02:18.718 --> 00:02:21.757
+Activity history records the handoff and advancement.
+
+25
+00:02:21.757 --> 00:02:27.400
+The local demo shows the workflow, without executing a real Git conflict resolution.
+
+26
+00:02:28.300 --> 00:02:32.848
+To try it, install dependencies and run the local demo.
+
+27
+00:02:32.848 --> 00:02:37.850
+Scenario controls reset these examples whenever you want to repeat them.
+
+28
+00:02:37.850 --> 00:02:42.852
+For real releases, follow the AWS installation and first release guides.
+
+29
+00:02:42.852 --> 00:02:47.400
+Configure sign-in, repository access, squash merging, reviews, and required checks.
+

@@ -13,13 +13,23 @@
     "developer-tools"
   ],
   "scripts": {
+    "check": "npm run typecheck && npm test && npm run test:deployment && npm run build && npm run synth:offline",
     "dev": "node scripts/dev.mjs",
+    "preview": "node scripts/preview.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build": "vite build && node scripts/build.mjs",
     "synth": "cdk synth",
+    "synth:offline": "node scripts/synth-offline.mjs",
     "configure": "node scripts/configure.mjs",
-    "deploy": "cdk deploy --profile git-pipeline --outputs-file dist/outputs.json && node scripts/set-app-url.mjs"
+    "deploy": "cdk deploy --outputs-file dist/outputs.json && node scripts/set-app-url.mjs",
+    "deploy:env": "bash scripts/deploy.sh",
+    "bootstrap:env": "bash scripts/bootstrap-aws.sh",
+    "setup:github": "node scripts/setup-github-environments.mjs",
+    "register:github": "node scripts/register-github-app.mjs",
+    "test:deployment": "node --test tests/*.test.mjs",
+    "install:aws": "node scripts/install.mjs",
+    "release:check": "node scripts/check-release.mjs"
   },
   "repository": {
     "type": "git",

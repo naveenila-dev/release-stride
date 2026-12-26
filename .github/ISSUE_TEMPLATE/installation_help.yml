@@ -1,0 +1,42 @@
+name: Installation help
+description: Share where local setup or AWS installation is blocked.
+title: "Installation: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This is public community support with no guaranteed response time. Share redacted errors, not .env files, secret JSON, AWS credentials, OAuth secrets, GitHub App keys or customer data. Use the [security policy](https://github.com/naveenila-dev/release-stride/security/policy) for suspected vulnerabilities.
+  - type: dropdown
+    id: path
+    attributes:
+      label: Installation path
+      options:
+        - Local simulated demo
+        - AWS single installation
+        - Maintainer dev/qa/stage/prod environments
+        - Other or unsure
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Release or commit
+    validations:
+      required: true
+  - type: textarea
+    id: step
+    attributes:
+      label: Guide and step that is blocked
+      description: Name the guide/section, command with sensitive values replaced, and what happened. Omit account IDs, private URLs and personal information.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Setup context
+      description: Relevant OS, Node.js/npm/AWS CLI versions and AWS region. Never paste credentials or configuration secrets.
+  - type: textarea
+    id: attempts
+    attributes:
+      label: What have you tried?
+      description: Include redacted diagnostics and the last successful step.

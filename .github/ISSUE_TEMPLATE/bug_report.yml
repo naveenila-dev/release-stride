@@ -1,0 +1,48 @@
+name: Bug report
+description: Report a reproducible problem with the current application.
+title: "Bug: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use invented names and a small example you can share publicly. Omit private repository URLs, emails, credentials, cookies and configuration files. Report suspected vulnerabilities through the [security policy](https://github.com/naveenila-dev/release-stride/security/policy).
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Where does this happen?
+      options:
+        - Local simulated demo
+        - AWS installation
+        - Other or unsure
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Release or commit
+      description: Include the installed version or Git commit; say unknown if necessary.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Describe the role, stage and actions using invented work items. Include repository settings only when relevant.
+      placeholder: |
+        1. Sign in as a pipeline release manager.
+        2. Select a work item in Integration.
+        3. Choose Promote to next stage.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual behavior
+      description: Include a redacted error message or screenshot if it helps. Sharing logs is optional.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Relevant context
+      description: Browser/OS, Node.js version, AWS region, repeatability and whether this blocks a release. Include only what is relevant and safe to publish.

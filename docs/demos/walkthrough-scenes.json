@@ -1,0 +1,128 @@
+[
+  {
+    "start": 0,
+    "end": 20,
+    "image": "screenshots/01-overview.jpg",
+    "title": "Choose what moves",
+    "summary": "Cards connect owners, work branches and ordered Git stages."
+  },
+  {
+    "start": 20,
+    "end": 25,
+    "image": "screenshots/02-selective-start.jpg",
+    "title": "Select two, hold one",
+    "summary": "Three independent changes begin in Integration."
+  },
+  {
+    "start": 25,
+    "end": 34,
+    "image": "screenshots/03-selected.jpg",
+    "title": "Promote the selected work",
+    "summary": "WI-201 and WI-202 are selected. WI-203 stays behind."
+  },
+  {
+    "start": 34,
+    "end": 40,
+    "image": "screenshots/04-promotion-review.jpg",
+    "title": "Prepare the next stage",
+    "summary": "Review the prepared promotion before merging."
+  },
+  {
+    "start": 40,
+    "end": 48,
+    "image": "screenshots/05-readiness.jpg",
+    "title": "Review before merging",
+    "summary": "Read-only readiness example. Live GitHub reviews, required checks and branch protections remain authoritative."
+  },
+  {
+    "start": 48,
+    "end": 53,
+    "image": "screenshots/06-selective-result.jpg",
+    "title": "Only selected work advances",
+    "summary": "WI-201 and WI-202 reached UAT; WI-203 remains in Integration."
+  },
+  {
+    "start": 53,
+    "end": 68,
+    "image": "screenshots/07-deployments.jpg",
+    "title": "Git progress and deployment",
+    "summary": "Successful CI does not establish a successful deployment. All outcomes shown here are simulated."
+  },
+  {
+    "start": 68,
+    "end": 75,
+    "image": "screenshots/06-selective-result.jpg",
+    "title": "Keep squash groups together",
+    "summary": "These changes share a squash commit and must continue together."
+  },
+  {
+    "start": 75,
+    "end": 88,
+    "image": "screenshots/08-group-selection.jpg",
+    "title": "Select the complete group",
+    "summary": "Selecting either card includes both items in the promotion group."
+  },
+  {
+    "start": 88,
+    "end": 98,
+    "image": "screenshots/09-conflict-manager.jpg",
+    "title": "Hand conflicts to the owner",
+    "summary": "The fixture has a simulated conflict in src/invoice.ts, targeting UAT."
+  },
+  {
+    "start": 98,
+    "end": 108,
+    "image": "screenshots/10-conflict-developer.jpg",
+    "title": "Switch to the assigned developer",
+    "summary": "The in-app request belongs to developer@example.com."
+  },
+  {
+    "start": 108,
+    "end": 119,
+    "image": "screenshots/11-resolution-request.jpg",
+    "title": "Resolve, then request review",
+    "summary": "Submit resolution simulates the completed fix. No live Git commands or push are performed."
+  },
+  {
+    "start": 119,
+    "end": 128,
+    "image": "screenshots/12-developer-review.jpg",
+    "title": "Developer submits; manager merges",
+    "summary": "The developer can inspect readiness but cannot merge into UAT."
+  },
+  {
+    "start": 128,
+    "end": 135,
+    "image": "screenshots/13-manager-review.jpg",
+    "title": "Review as administrator",
+    "summary": "Live repository rules remain authoritative before Merge & promote."
+  },
+  {
+    "start": 135,
+    "end": 142,
+    "image": "screenshots/14-conflict-result.jpg",
+    "title": "The resolved work advances",
+    "summary": "WI-401 reached UAT; its following Staging promotion is prepared."
+  },
+  {
+    "start": 142,
+    "end": 148,
+    "image": "screenshots/15-activity.jpg",
+    "title": "Follow the recorded handoff",
+    "summary": "Activity records the assigned conflict, developer submission and administrator promotion."
+  },
+  {
+    "start": 148,
+    "end": 158,
+    "image": "screenshots/16-first-release.jpg",
+    "title": "Follow the first release guide",
+    "summary": "Provider registration and live webhook verification remain separate setup steps."
+  },
+  {
+    "start": 158,
+    "end": 180,
+    "image": null,
+    "title": "Try it locally. Self-host on AWS.",
+    "summary": "Node.js 26+ \u00b7 npm \u00b7 Git. Start with the demo guide, then follow the AWS and first release guides."
+  }
+]

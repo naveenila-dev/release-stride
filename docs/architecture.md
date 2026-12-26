@@ -28,6 +28,8 @@ The browser receives an encrypted, HttpOnly session cookie. Mutation endpoints r
 
 Auth.js Core is used directly because the API uses standard Request/Response handlers rather than a Next.js server. Its upstream API is experimental, so dependency versions are recorded in `package-lock.json` and should be updated with the authentication flow retested.
 
+Registered users can carry an optional disabled flag and session generation. New sign-ins record the generation in the JWT; session reads and API profile registration check current saved state. All access mutations advance the generation, including re-enabling, so old sessions cannot revive. Profile writes preserve these fields, retry version conflicts and derive roles from current grants/configuration rather than a stale session role. Configured recovery administrators override disabled flags and cannot be disabled or demoted by the account API. Admission and identity remain email-based; pipeline membership, release-manager assignments, repository permissions and work ownership are retained separately.
+
 ## Why this stack
 
 TypeScript keeps frontend, API, worker, and infrastructure in one language. Vite is sufficient for an authenticated internal app with no public SEO requirements. Lambda and DynamoDB avoid idle application-server/database capacity. CodeBuild supplies a disposable Git-capable environment without putting long-running Git operations inside request handlers. CDK keeps deployment reproducible. A GitHub App gives repository-scoped installation credentials instead of storing a developer's personal access token.
@@ -37,7 +39,7 @@ Google and GitHub sign-in are supported directly through Auth.js. Cognito has bu
 ## Work item lifecycle
 
 1. Admin installs the GitHub App on selected repositories and configures ordered stages, such as `integration → uat → staging → main`. The final branch must exist. Before saving the pipeline, the API creates missing stage branches backward from their immediate next stage: `staging` from `main`, `uat` from `staging`, then `integration` from `uat`.
-2. Developer enters a reference key, title, and type: feature, bug, or task.
+2. Developer enters a reference key, title, and type: feature, bug, or task, and can declare same-pipeline prerequisites. Owners/release managers can update these only before the first development merge, using an optimistic item version and the pipeline lock. Graph validation rejects cycles and missing/ineligible references.
 3. The API records the work item and allocates an app-wide sequence number and creates a branch from the current first-stage head, such as `work/000001`, and shows it in In Progress. Reference keys are uppercase but may repeat; every new branch receives its own number. Existing branch names are preserved.
 4. Developer pushes code and creates a PR into `integration`. GitHub owns reviews and required checks.
 5. After squash merging, the owner or admin enters the PR number in **Sync PR**. The API checks both repository identities, source branch, target branch, merged status, single-parent commit, and commit ancestry on the stage branch.
@@ -45,9 +47,9 @@ Google and GitHub sign-in are supported directly through Auth.js. Cognito has bu
 
 ## Promotion lifecycle
 
-1. An administrator or pipeline release manager selects ready items in the preceding stage. The API checks adjacent-stage movement, complete commit groups, pipeline membership, and activation.
+1. An administrator or pipeline release manager selects ready items in the preceding stage. The API checks adjacent-stage movement, complete commit groups, pipeline membership, activation and declared dependencies. Prerequisites must already have recorded merged progress at the destination or be included in the same selection. Development merging applies the equivalent check for the first stage.
 2. The API acquires a conditional DynamoDB lock for the pipeline. A second promotion or deactivation cannot acquire this lock while a promotion is pending.
-3. CodeBuild clones the repository, branches from the destination head, and cherry-picks each selected unique squash SHA in selection order. Repository application code is not executed by this worker.
+3. CodeBuild rechecks dependency readiness, clones the repository, branches from the destination head, and cherry-picks each selected unique squash SHA in dependency order. Commit groups are collapsed before ordering; a cycle between indivisible shared commits blocks preparation. Independent commits retain caller order. Repository application code is not executed by this worker.
 4. If clean, the worker pushes the promotion branch and opens a PR. GitHub branch rules and CI remain responsible for code review and validation.
 5. Humans review and squash merge the PR in GitHub. The release manager selects **Verify merged PR** in the app.
 6. The API verifies the merged PR and atomically advances every selected item, resolves its open requests, records the new shared squash SHA, and releases the promotion lock.
@@ -106,3 +108,9 @@ The GitHub App needs Contents write permission and must satisfy branch creation 
 The handler discovers existing PRs for the work branch and first-stage base before comparing commits and creating a PR. Initial branch creation has no commits ahead and is ignored. Open, closed and merged PRs are reused; concurrent create conflicts are resolved by re-querying GitHub. The source PR number is saved with a version check and is displayed by the board; readiness still requires explicit merged-PR verification. PR creation does not merge changes or advance the work item. Processing is synchronous, so failed deliveries need GitHub redelivery or another push. Discard and webhook creation can race with external GitHub operations; avoid discarding during an active push.
 
 Each work card offers clipboard copying of its branch name, success feedback and a manual-copy error message if clipboard access fails. Developers fetch and check out that branch in VS Code or Cursor, then commit and push normally.
+
+## Work ownership transfers
+
+`POST /api/pipelines/:pipelineId/items/:itemId/owner` accepts a new member email, a reason and the reviewed work version. Administrators and pipeline release managers can transfer open work and its open conflict requests in one DynamoDB transaction, including an Activity event. The transaction checks the pipeline version, recipient account version (or continued absence for an invitation), item/request versions and promotion lock. It neither changes repository access nor moves Git progress. Completed and discarded ownership and resolved request assignees remain historical.
+
+Without a promotion, the transfer acquires and atomically releases a temporary pipeline lock. With an existing conflict or awaiting-review promotion, it checks and retains that lock and advances the promotion version to invalidate concurrent conflict requests or resolution submissions based on the former owner. Queued, running, failed or unidentified lock owners block reassignment until worker recovery. Target accounts disabled during a transfer or concurrent membership changes invalidate the whole transaction. The transfer never releases another operation's lock. Already authorized external GitHub requests may finish, but stale promotion writes cannot overwrite the new ownership.
