@@ -12,6 +12,7 @@ const read = () => integrationHealth(pipeline);
 const check = (data: IntegrationHealth, id: string) => data.checks.find(row => row.id === id)!;
 beforeEach(() => {
   vi.resetAllMocks(); mocks.role = 'admin'; mocks.email = 'manager@example.com';
+  delete process.env.WEBHOOK_QUEUE_URL;
   mocks.config.mockResolvedValue({ appUrl: 'https://private-app.example.com', githubAppId: 'private-app', githubPrivateKey: 'private-key', githubWebhookSecret: 'private-secret', githubClientSecret: 'private-oauth' });
   mocks.webhook.mockResolvedValue({ data: { url: 'https://private-app.example.com/api/webhooks/github', content_type: 'json', insecure_ssl: '0', secret: 'private-masked-secret' } });
   mocks.deliveries.mockResolvedValue({ data: [] });
@@ -19,6 +20,17 @@ beforeEach(() => {
   mocks.repo.mockResolvedValue({ data: { id: 9876, full_name: pipeline.repository, archived: false, disabled: false, allow_squash_merge: true, allow_merge_commit: false, allow_rebase_merge: false } });
   mocks.branch.mockResolvedValue({ data: { commit: { sha: 'private-commit' } } });
   mocks.get.mockImplementation(async (_pk: string, sk: string) => sk === `PIPELINE#${pipeline.id}` ? pipeline : undefined);
+});
+
+it('diagnoses missing queue configuration and never exports the configured queue URL', async () => {
+  const missing = await read();
+  expect(check(missing, 'webhook-queue')).toMatchObject({ status: 'failed', detail: expect.stringContaining('Deploy the CDK stack') });
+  process.env.WEBHOOK_QUEUE_URL = 'https://private-queue.example/private-account/private-queue.fifo';
+  const configured = await read();
+  expect(check(configured, 'webhook-queue')).toMatchObject({ status: 'passed', detail: expect.stringContaining('does not verify queue access or processor execution') });
+  expect(JSON.stringify(configured)).not.toContain('private-');
+  process.env.WEBHOOK_QUEUE_URL = ' ';
+  expect(check(await read(), 'webhook-queue').status).toBe('failed');
 });
 
 it('checks approved installation permissions and every configured branch with bounded read requests', async () => {

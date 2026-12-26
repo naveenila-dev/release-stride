@@ -6,7 +6,7 @@ vi.mock('@aws-sdk/lib-dynamodb', async original => ({
   ...await original<typeof import('@aws-sdk/lib-dynamodb')>(),
   DynamoDBDocumentClient: { from: () => ({ send: mocks.send }) }
 }));
-import { writeAll } from '../src/server/store.js';
+import { listRecent, writeAll } from '../src/server/store.js';
 const entity: Activity = { id: 'event', pipelineId: 'test', actor: 'test', message: 'changed', createdAt: '', version: 1 };
 beforeEach(() => { mocks.send.mockReset(); process.env.TABLE_NAME = 'test-table'; });
 
@@ -31,4 +31,13 @@ it('maps failed transaction guards to retryable conflicts and preserves service 
   const failure = new Error('DynamoDB unavailable');
   mocks.send.mockRejectedValueOnce(failure);
   await expect(writeAll([{ pk: 'P#test', sk: 'EVENT#event', entity }])).rejects.toBe(failure);
+});
+
+it('writes TTL only when requested and queries bounded recent delivery keys without a table scan', async () => {
+  await writeAll([{ pk: 'P#test', sk: 'DELIVERY#one', entity, expiresAt: 123456 }]);
+  expect(mocks.send.mock.calls[0][0].input.TransactItems[0].Put.Item).toMatchObject({ expiresAt: 123456 });
+  mocks.send.mockResolvedValueOnce({ Items: [{ entity }] });
+  expect(await listRecent('P#test', 'DELIVERY_HISTORY#', 20)).toEqual([entity]);
+  expect(mocks.send.mock.calls[1][0].input).toEqual({ TableName: 'test-table', KeyConditionExpression: 'pk = :pk AND begins_with(sk, :prefix)', ExpressionAttributeValues: { ':pk': 'P#test', ':prefix': 'DELIVERY_HISTORY#' }, ScanIndexForward: false, Limit: 20, ConsistentRead: true });
+  await expect(listRecent('P#test', 'DELIVERY_HISTORY#', 0)).rejects.toMatchObject({ status: 400 });
 });

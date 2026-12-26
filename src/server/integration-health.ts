@@ -20,6 +20,10 @@ export async function integrationHealth(pipeline: Pipeline): Promise<Integration
   const credentials = !!(c.githubAppId && c.githubPrivateKey);
   add('credentials', 'GitHub App credentials', credentials ? 'passed' : 'failed', credentials ? 'App ID and private key are configured. Live access is checked below.' : 'Configure GitHub App ID and private key in Secrets Manager. OAuth sign-in credentials do not grant repository access.');
   add('webhook-secret', 'Webhook secret', c.githubWebhookSecret ? 'passed' : 'failed', c.githubWebhookSecret ? 'A webhook secret is configured. Its presence does not prove GitHub uses the same value.' : 'Set the same webhook secret in GitHub App settings and Secrets Manager.');
+  const queueConfigured = !!process.env.WEBHOOK_QUEUE_URL?.trim();
+  add('webhook-queue', 'Durable queue configuration', queueConfigured ? 'passed' : 'failed', queueConfigured
+    ? 'A webhook queue URL is configured. This does not verify queue access or processor execution. Check Durable webhook deliveries after a signed test push; use the AWS console for backlog and dead-letter recovery.'
+    : 'The runtime has no webhook queue URL. Deploy the CDK stack, API and webhook processor together; for a real local API, set WEBHOOK_QUEUE_URL from the stack output. Live deliveries cannot be queued until this is repaired.');
   if (demo) {
     checks.splice(0);
     add('simulation', 'GitHub access', 'unknown', 'Local demo: installation permissions, repository settings and branches are simulated. No GitHub request was made.');

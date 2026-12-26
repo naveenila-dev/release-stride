@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { IntegrationHealth } from '../shared/types';
+import { WebhookDeliveriesPanel } from './webhook-deliveries';
 
 export function IntegrationHealthPanel({ pipelineId }: { pipelineId: string }) {
   const [data, setData] = useState<IntegrationHealth | null>(null), [error, setError] = useState('');
@@ -30,6 +31,7 @@ export function IntegrationHealthPanel({ pipelineId }: { pipelineId: string }) {
     {loading && <p role="status">Checking integration health…</p>}
     {error && <p className="form-error" role="alert">{error} Refresh integration health to retry.</p>}
     {data && <IntegrationHealthSnapshot data={data}/>}
+    <WebhookDeliveriesPanel pipelineId={pipelineId}/>
   </section>;
 }
 

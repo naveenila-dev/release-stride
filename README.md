@@ -20,7 +20,7 @@ ReleaseStride is developed as MIT open-source software. Current priorities are e
 - **Pipeline permissions:** Give administrators, pipeline release managers, and developers access appropriate to their responsibilities.
 - **Worker recovery:** Release managers can inspect lock ownership, worker progress/status, and CloudWatch log links; cancellation verifies worker termination before releasing the matching lock.
 - **GitHub reconciliation:** Track external squash merges and surface closed pull requests, missing branches, and unexpected branch movement.
-- **Self-hosted on AWS:** Deploy the React and TypeScript app using AWS CDK, CloudFront, S3, Lambda, DynamoDB, and on-demand CodeBuild workers.
+- **Self-hosted on AWS:** Deploy the React and TypeScript app using AWS CDK, CloudFront, S3, Lambda, DynamoDB, SQS FIFO webhook queues, and on-demand CodeBuild workers.
 
 ## How it works
 
@@ -141,7 +141,7 @@ not been published as a shared service.
 - Work items promoted together share a squash commit and must continue together in later stages. The board labels promotion groups with their reference keys and selects or deselects the whole group when you toggle any member. Card promotion actions also include the whole group. Active promotion PRs are grouped before they merge. Search hides cards without removing them from the selection; the selection summary lists all selected keys and the number hidden by search. Declared work-item dependencies are enforced and ordered as described below. Semantic dependency detection is not included.
 - One active promotion per pipeline; this personal-account deployment runs one CodeBuild worker at a time across pipelines. A promotion holds its lock until completed or canceled.
 - Conflicts create in-app requests. Email, Slack, and GitHub notification delivery are not included.
-- PR creation uses signed GitHub push webhooks. Each Promote action merges the current PR and queues the following stage PR automatically. GitHub can block merges pending required reviews, checks, or conflict resolution; resolve the blocker and retry Promote. Failed webhook deliveries can be redelivered in GitHub; the next push also retries PR discovery/creation.
+- PR creation uses signed GitHub push webhooks. Each Promote action merges the current PR and queues the following stage PR automatically. GitHub can block merges pending required reviews, checks, or conflict resolution; resolve the blocker and retry Promote. Live signed events are queued for ordered processing and automatic retries. Managers can inspect and retry failed processing receipts in integration health; GitHub delivery failures still need redelivery. See [durable webhook recovery](docs/aws-deployment.md#durable-webhook-processing-and-recovery).
 - Pipeline stages are fixed after creation. The Manage members tab allows admins/release managers to manage membership and release-manager assignments. Saved pipeline member emails grant sign-in access before the first login; Google/GitHub must verify the matching email. Setup lets administrators manage account access and saved admin grants. Administrators and release managers can reassign open work from the card menu, including its open conflict requests. Automatic invitation emails and pipeline deletion are not included.
 - Installation needs one bootstrap administrator (`--admin-email`). Administrators automatically have release-manager access to every pipeline, including new pipelines. Additional release managers are scoped to each pipeline and can be any existing member. Setup remains restricted to administrators.
 - Git workers have a 15-minute limit. Large repositories may need longer builds or a Fargate worker.
@@ -244,10 +244,13 @@ Grant the GitHub App **Deployments: Read-only** and **Actions: Read-only**, then
 Integration health also inspects up to 20 recent GitHub App delivery summaries,
 matching the pipeline installation and verified repository. It reports the latest
 matching HTTP outcome with recovery guidance. HTTP acceptance and recorded signed
-processing remain separate evidence; missing matches are unknown. Redelivery stays
-manual. See [delivery diagnostics and limits](docs/aws-deployment.md#integration-health-and-diagnostic-reports).
+processing remain separate evidence; missing matches are unknown. A 202 response
+means queued acceptance. Processing retries are automatic; events GitHub could not
+deliver still need redelivery. See [delivery diagnostics and limits](docs/aws-deployment.md#integration-health-and-diagnostic-reports).
 
 Open **Pipeline details → Check GitHub integration** as administrator or pipeline release manager for read-only checks of installation access, approved permissions, event subscriptions, webhook callback/JSON/SSL settings, squash-only settings and configured stage branches. The webhook callback is compared with configured `appUrl`; Active and successful delivery still require verification. The panel shows the latest recorded matching signed event separately from the reconciliation snapshot and explains failed or unconfirmed processing. **Download redacted report** exports check results and timestamps without repository names, branch names, people, installation IDs, URLs, event payloads or credentials. Demo results are labeled simulated. See [integration health and recovery](docs/aws-deployment.md#integration-health-and-diagnostic-reports).
+
+The integration panel also shows **Durable webhook deliveries**: the latest 20 receipts that began processing, their attempts, and a version-checked **Retry failed delivery** action. Automatic queue retries stop after five receives and move unresolved messages to a retained dead-letter queue. Queues retain messages for 14 days; receipts expire after about 30 days. The local demo labels queue recovery unavailable. Retry does not bypass PR reviews, merge checks or promotion locks. Queue arrival order is preserved per pipeline until dead-lettering; manual retries and redrive occur later, so processing always rereads live GitHub state. See [configuration, rollout and recovery](docs/aws-deployment.md#durable-webhook-processing-and-recovery).
 
 Signed **Push**, **Pull request**, and **Branch or tag deletion** webhooks reconcile active pipelines against live GitHub state. Squash merges made directly in GitHub advance development cards or complete the matching promotion and release its lock. Reconciliation verifies repository, PR branches, single-parent squash commits, and continued presence on the target stage before updating cards. It does not queue another stage automatically; select the ready cards and Promote to continue.
 

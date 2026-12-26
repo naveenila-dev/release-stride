@@ -113,7 +113,10 @@ git push
 ```
 
 This push changes the remote repository. In GitHub App **Advanced → Recent deliveries**,
-verify the signed push delivery returned 200. Confirm a development PR opens into
+verify the signed push delivery returned **202** in a live installation. This confirms
+queue acceptance only. Open **Pipeline details → Check GitHub integration → Durable
+webhook deliveries** and confirm the processing receipt reaches **processed**.
+Confirm a development PR opens into
 `integration`. Use **View Pull Request** on the card to inspect it. The checklist
 records a development PR once its number is saved. A PR discovered through
 reconciliation can also satisfy this observation; the checklist does not prove

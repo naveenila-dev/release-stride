@@ -30,7 +30,7 @@ export function onboarding(c: Config, board: Board | null, appUrl: string, simul
         detail: 'Choose + New work item (or + in In Progress), enter a reference key and title, and select the owner. Copy its generated branch name from the card.',
         effect: 'Creates a GitHub work branch from the first stage and records the work item.' },
       { id: 'development-pr', title: 'Push a change and find its development PR', complete: items.some(hasPr),
-        detail: 'Fetch and check out the copied branch, commit a small change, then git push. Confirm the signed push delivery returned 200 in GitHub App Recent deliveries. View Pull Request on the card. A recorded PR can also come from reconciliation; it does not prove webhook delivery.',
+        detail: 'Fetch and check out the copied branch, commit a small change, then git push. In a live installation, confirm the signed push delivery returned 202 in GitHub App Recent deliveries, then check Durable webhook deliveries in integration health for processed status. A 202 confirms queue acceptance only. View Pull Request on the card. A recorded PR can also come from reconciliation; it does not prove webhook delivery.',
         effect: 'Your push changes GitHub; the webhook opens a development PR when new commits exist.' },
       { id: 'development-merge', title: 'Review and merge into the first stage', complete: items.some(merged),
         detail: 'Complete GitHub reviews and required CI checks. Choose Promote to next stage on the development card or Promote selected to squash merge into the first stage and prepare the next PR.',
