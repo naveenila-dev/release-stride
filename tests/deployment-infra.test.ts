@@ -104,7 +104,7 @@ describe('AWS deployment environments', () => {
     });
     template.hasResource('AWS::SQS::Queue', { DeletionPolicy: 'Retain', UpdateReplacePolicy: 'Retain' });
     template.hasResourceProperties('AWS::Lambda::Function', {
-      Handler: 'webhook-consumer.handler', Runtime: 'nodejs26.x', Timeout: 120, ReservedConcurrentExecutions: 2,
+      Handler: 'webhook-consumer.handler', Runtime: 'nodejs26.x', Timeout: 120, ReservedConcurrentExecutions: Match.absent(),
       Environment: { Variables: Match.objectLike({ WEBHOOK_QUEUE_ARN: Match.anyValue(), TABLE_NAME: Match.anyValue(), CONFIG_SECRET_ARN: Match.anyValue() }) }
     });
     template.hasResourceProperties('AWS::Lambda::EventSourceMapping', {

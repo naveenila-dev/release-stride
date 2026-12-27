@@ -71,11 +71,12 @@ export class ReleaseStrideStack extends cdk.Stack {
     const webhookProcessor = new lambda.Function(this, 'WebhookProcessor', {
       runtime: lambda.Runtime.NODEJS_26_X, architecture: lambda.Architecture.ARM_64, handler: 'webhook-consumer.handler',
       code: lambda.Code.fromAsset(path.join(buildDirectory, 'api')), memorySize: 512, timeout: cdk.Duration.minutes(2),
-      reservedConcurrentExecutions: 2, logGroup: webhookLogs,
+      logGroup: webhookLogs,
       environment: { TABLE_NAME: data.tableName, CONFIG_SECRET_ARN: config.secretArn, WEBHOOK_QUEUE_ARN: webhooks.queueArn, NODE_OPTIONS: '--enable-source-maps' }
     });
     data.grantReadWriteData(webhookProcessor); config.grantRead(webhookProcessor);
     webhooks.grantSendMessages(api); api.addEnvironment('WEBHOOK_QUEUE_URL', webhooks.queueUrl);
+    // Bound queue processing without reserving capacity from the account's shared Lambda pool.
     webhookProcessor.addEventSource(new sources.SqsEventSource(webhooks, { batchSize: 1, maxConcurrency: 2, reportBatchItemFailures: true }));
     new cloudwatch.Alarm(this, 'WebhookBacklog', {
       metric: webhooks.metricApproximateAgeOfOldestMessage({ period: cdk.Duration.minutes(5), statistic: 'Maximum' }),
