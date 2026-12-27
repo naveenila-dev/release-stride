@@ -21,3 +21,12 @@ it('exports a versioned allowlist rather than unknown API fields or raw webhook/
   expect(report.checks[0].status).toBe('failed');
   expect(JSON.stringify(report)).not.toContain('private-');
 });
+it('renders and exports stage protection recovery without claiming reviews or checks were verified', () => {
+  const snapshot: IntegrationHealth = { ...data, checks: [
+    { id: 'branch-protection-1', title: 'Stage 1 protection', status: 'warning', detail: 'GitHub reports this stage branch as unprotected. Ask a repository administrator to configure branch protection.' },
+    { id: 'branch-protection-2', title: 'Stage 2 protection', status: 'unknown', detail: 'Stage protection could not be verified.' }
+  ] };
+  const html = renderToStaticMarkup(React.createElement(IntegrationHealthSnapshot, { data: snapshot }));
+  for (const value of ['Stage 1 protection', 'unprotected', 'warning', 'Stage 2 protection', 'unknown', 'Stage numbers follow the pipeline board order', 'do not verify required reviews', 'bypass permissions', 'refresh after changes']) expect(html).toContain(value);
+  expect(healthReport(snapshot).checks).toEqual(snapshot.checks);
+});

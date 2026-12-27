@@ -8,7 +8,11 @@ it('returns simulated health without GitHub access or mutations and denies ordin
   expect((await call('/pipelines/demo/integration-health', 'developer')).status).toBe(403);
   const response = await call('/pipelines/demo/integration-health');
   expect(response.status).toBe(200);
-  expect(await response.json()).toMatchObject({ simulated: true, webhook: null, checks: expect.arrayContaining([{ id: 'simulation', title: 'GitHub access', status: 'unknown', detail: expect.stringContaining('No GitHub request') }]) });
+  const health = await response.json();
+  expect(health).toMatchObject({ simulated: true, webhook: null, checks: expect.arrayContaining([{ id: 'simulation', title: 'GitHub access', status: 'unknown', detail: expect.stringContaining('No GitHub request') }]) });
+  for (let index = 0; index < before.pipeline.stages.length; index++) {
+    expect(health.checks).toContainEqual({ id: `branch-protection-${index + 1}`, title: `Stage ${index + 1} protection`, status: 'unknown', detail: expect.stringContaining('Local demo: stage protection is not inspected') });
+  }
   expect(await (await call('/pipelines/demo')).json()).toEqual(before);
   expect(requestGithub).not.toHaveBeenCalled();
 });

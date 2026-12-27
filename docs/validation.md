@@ -24,6 +24,8 @@ The real-Git tests create temporary repositories, verify selected commits exclud
 
 The local demo simulates AWS and GitHub responses. Passing demo/API tests is not evidence of a successful cloud deployment. Follow the full workflow verification in the deployment guide before using the app with a live release repository.
 
+Stage protection diagnostics are covered by mocked GitHub reads and API authorization tests, concurrent independent inspections and refresh, malformed/missing flags, exact repository/branch identity checks, denied/transient reads, rendered recovery guidance and redacted report export. Demo tests verify protection remains unknown without contacting GitHub or changing stored board state. These checks reuse existing branch reads; they do not inspect effective review/check requirements or bypass permissions. Live GitHub protection inspection and browser interaction remain unverified; earlier live observations above do not validate these diagnostics.
+
 Automatic branch numbering is checked with 100 concurrent allocations and work item creation using repeated reference keys both within one pipeline and across separate pipelines. Branch names expand beyond six digits without truncation.
 
 Stage initialization tests cover reverse-order creation, each immediate next stage as the base, preservation of existing heads, a missing final branch, read/creation permission failures, concurrent ref creation, retry after partial success, and repository settings validation.

@@ -18,7 +18,7 @@ beforeEach(() => {
   mocks.deliveries.mockResolvedValue({ data: [] });
   mocks.app.mockResolvedValue({ data: { suspended_at: null, permissions: { contents: 'write', pull_requests: 'write', administration: 'write', metadata: 'read', checks: 'read', statuses: 'read' }, events: ['push', 'pull_request', 'delete'] } });
   mocks.repo.mockResolvedValue({ data: { id: 9876, full_name: pipeline.repository, archived: false, disabled: false, allow_squash_merge: true, allow_merge_commit: false, allow_rebase_merge: false } });
-  mocks.branch.mockResolvedValue({ data: { commit: { sha: 'private-commit' } } });
+  mocks.branch.mockImplementation(async ({ branch }) => ({ data: { name: branch, protected: true, commit: { sha: 'private-commit' } } }));
   mocks.get.mockImplementation(async (_pk: string, sk: string) => sk === `PIPELINE#${pipeline.id}` ? pipeline : undefined);
 });
 
@@ -38,6 +38,9 @@ it('checks approved installation permissions and every configured branch with bo
   expect(check(data, 'installation').status).toBe('passed');
   expect(check(data, 'repository').status).toBe('passed');
   expect(check(data, 'merge-settings').status).toBe('passed');
+  for (const id of ['branch-protection-1', 'branch-protection-2']) {
+    expect(check(data, id)).toMatchObject({ status: 'passed', detail: expect.stringContaining('does not verify required reviews') });
+  }
   expect(check(data, 'permission-checks').status).toBe('passed');
   expect(check(data, 'permission-deployments').status).toBe('warning');
   expect(check(data, 'permission-actions').status).toBe('warning');
@@ -172,6 +175,7 @@ it('does not misreport unreadable branches as deleted when repository access fai
   expect(check(data, 'repository').status).toBe('failed');
   expect(check(data, 'merge-settings').status).toBe('unknown');
   expect(check(data, 'branch-1').status).toBe('unknown');
+  expect(check(data, 'branch-protection-1').status).toBe('unknown');
   expect(JSON.stringify(data)).not.toContain('private-');
 });
 
@@ -180,6 +184,64 @@ it('distinguishes missing stage branches from successful reads and transient fai
   const data = await read();
   expect(check(data, 'branch-1').status).toBe('failed');
   expect(check(data, 'branch-2').status).toBe('unknown');
+  for (const id of ['branch-protection-1', 'branch-protection-2']) expect(check(data, id).status).toBe('unknown');
+});
+
+it('warns for each unprotected stage without inferring review/check requirements from nested provider data', async () => {
+  mocks.branch.mockImplementation(async ({ branch }) => ({ data: { name: branch, protected: false,
+    protection: { required_status_checks: { contexts: ['private-check'] } }, protection_url: 'private-url' } }));
+  const data = await read();
+  for (const id of ['branch-protection-1', 'branch-protection-2']) {
+    expect(check(data, id)).toMatchObject({ status: 'warning', detail: expect.stringContaining('requiring pull requests, reviews and CI checks') });
+    expect(check(data, id).detail).toContain('Keep the App out of bypass lists');
+  }
+  expect(JSON.stringify(data)).not.toContain('private-');
+  expect(mocks.branch).toHaveBeenCalledTimes(2);
+});
+
+it.each([undefined, null, 'true', 'false', 0, 1])('does not infer protection from a missing or malformed branch flag (%s)', async protectedFlag => {
+  mocks.branch.mockImplementation(async ({ branch }) => ({ data: { name: branch, protected: protectedFlag } }));
+  const data = await read();
+  for (const id of ['branch-protection-1', 'branch-protection-2']) expect(check(data, id).status).toBe('unknown');
+});
+
+it.each([undefined, 'private-renamed-branch', 'PRIVATE-DEV'])('does not attribute protection to a missing or redirected branch name (%s)', async name => {
+  mocks.branch.mockResolvedValueOnce({ data: { name, protected: true } });
+  const data = await read();
+  expect(check(data, 'branch-protection-1').status).toBe('unknown');
+  expect(check(data, 'branch-protection-2').status).toBe('passed');
+  expect(JSON.stringify(data)).not.toContain('private-');
+});
+
+it.each([401, 403, 404, 429, 500])('retains independent protection results when a branch read fails (%s)', async status => {
+  mocks.branch.mockRejectedValueOnce({ status, message: 'private-upstream' });
+  const data = await read();
+  expect(check(data, 'branch-protection-1').status).toBe('unknown');
+  expect(check(data, 'branch-protection-2').status).toBe('passed');
+  expect(JSON.stringify(data)).not.toContain('private-');
+});
+
+it('does not trust protection when repository identity cannot be verified', async () => {
+  for (const response of [{ data: { full_name: 'private-other/repository' } }, { data: {} }]) {
+    mocks.repo.mockResolvedValueOnce(response);
+    const data = await read();
+    for (const id of ['branch-protection-1', 'branch-protection-2']) expect(check(data, id).status).toBe('unknown');
+  }
+  mocks.repo.mockRejectedValueOnce({ status: 403 });
+  expect(check(await read(), 'branch-protection-1').status).toBe('unknown');
+});
+
+it('keeps concurrent inspections independent and rereads protection on refresh', async () => {
+  let completeFirst: (value: unknown) => void = () => {};
+  mocks.branch.mockImplementationOnce(() => new Promise(resolve => { completeFirst = resolve; }));
+  const first = read();
+  await vi.waitFor(() => expect(mocks.branch).toHaveBeenCalledTimes(2));
+  mocks.branch.mockImplementation(async ({ branch }) => ({ data: { name: branch, protected: false } }));
+  const second = await read();
+  completeFirst({ data: { name: pipeline.stages[0].branch, protected: true } });
+  expect(check(await first, 'branch-protection-1').status).toBe('passed');
+  expect(check(second, 'branch-protection-1').status).toBe('warning');
+  expect(check(await read(), 'branch-protection-1').status).toBe('warning');
 });
 
 it.each([{ archived: true }, { disabled: true }, { allow_squash_merge: false }, { allow_merge_commit: true }, { allow_rebase_merge: true }])('reports incompatible repository settings: %j', async patch => {
@@ -225,6 +287,7 @@ it('enforces pipeline-scoped manager access before any GitHub read, including in
   expect(mocks.app).not.toHaveBeenCalled();
   expect(mocks.webhook).not.toHaveBeenCalled();
   expect(mocks.deliveries).not.toHaveBeenCalled();
+  expect(mocks.branch).not.toHaveBeenCalled();
   mocks.email = 'manager@example.com';
   const response = await request();
   expect(response.status).toBe(200);

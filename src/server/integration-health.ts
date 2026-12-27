@@ -27,6 +27,7 @@ export async function integrationHealth(pipeline: Pipeline): Promise<Integration
   if (demo) {
     checks.splice(0);
     add('simulation', 'GitHub access', 'unknown', 'Local demo: installation permissions, repository settings and branches are simulated. No GitHub request was made.');
+    pipeline.stages.forEach((_, index) => add(`branch-protection-${index + 1}`, `Stage ${index + 1} protection`, 'unknown', 'Local demo: stage protection is not inspected. Verify reviews, required checks and bypass permissions in GitHub for a real installation.'));
   } else if (credentials) {
     try {
       const gh = await installation(pipeline);
@@ -100,6 +101,15 @@ export async function integrationHealth(pipeline: Pipeline): Promise<Integration
       branches.forEach((result, index) => {
         const missing = result.status === 'rejected' && statusOf(result.reason) === 404 && repoResult.status === 'fulfilled';
         add(`branch-${index + 1}`, `Stage branch ${index + 1}`, result.status === 'fulfilled' ? 'passed' : missing ? 'failed' : 'unknown', result.status === 'fulfilled' ? 'The configured stage branch is readable.' : missing ? 'Stage branch is missing or inaccessible. Match this stage number to the pipeline board and verify it in GitHub; restore the intended branch from a reviewed baseline.' : 'Could not inspect this stage branch. Restore Contents read access, check GitHub availability and retry.');
+        // A branch read can follow a rename/redirect. Do not attribute protection
+        // to the configured stage unless both repository and branch match.
+        const verified = repoResult.status === 'fulfilled' && repoResult.value.data.full_name?.toLowerCase() === pipeline.repository.toLowerCase()
+          && result.status === 'fulfilled' && result.value.data.name === pipeline.stages[index].branch;
+        const protectedBranch = verified && result.status === 'fulfilled' ? result.value.data.protected : undefined;
+        add(`branch-protection-${index + 1}`, `Stage ${index + 1} protection`, protectedBranch === true ? 'passed' : protectedBranch === false ? 'warning' : 'unknown',
+          protectedBranch === true ? 'GitHub reports this stage branch as protected. This does not verify required reviews, required checks or bypass permissions. Inspect branch protection and active rulesets in GitHub; keep the App out of bypass lists.'
+            : protectedBranch === false ? 'GitHub reports this stage branch as unprotected. Ask a repository administrator to configure branch protection or an active ruleset requiring pull requests, reviews and CI checks. Keep the App out of bypass lists, then refresh health.'
+            : 'Stage protection could not be verified for the configured repository and branch. Restore read access, verify stage names and retry. Inspect branch protection and active rulesets in GitHub; do not assume reviews or checks are required.');
       });
     } catch {
       add('github-access', 'GitHub access', 'unknown', 'Could not initialize GitHub diagnostics. Verify App credentials and installation access, then retry.');
