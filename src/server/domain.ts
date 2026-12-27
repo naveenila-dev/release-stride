@@ -7,8 +7,9 @@ export function requireMember(user: User, pipeline: Pipeline) {
 }
 export function requireActive(pipeline: Pipeline) { if (!pipeline.active) throw new AppError(409, 'This pipeline is inactive. Reactivate it before making changes.'); }
 export const branchSchema = z.string().min(1).max(120).regex(/^[a-zA-Z0-9][a-zA-Z0-9._/-]*$/).refine(s => !s.includes('..') && !s.includes('//') && !s.includes('@{') && !s.endsWith('/') && !s.endsWith('.') && s.split('/').every(p => !p.startsWith('.') && !p.endsWith('.lock')), 'Invalid Git branch name');
+export const repositorySchema = z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/);
 export const pipelineSchema = z.object({
-  name: z.string().trim().min(2).max(80), repository: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/),
+  name: z.string().trim().min(2).max(80), repository: repositorySchema,
   installationId: z.number().int().positive(), stages: z.array(z.object({ name: z.string().trim().min(1).max(40), branch: branchSchema })).min(2).max(8),
   members: z.array(z.string().email().transform(s => s.toLowerCase())).min(1).max(100)
 }).refine(p => new Set(p.stages.map(s => s.branch)).size === p.stages.length, 'Every stage must use a different branch');

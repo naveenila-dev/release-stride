@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Pipeline, WorkItem } from '../src/shared/types.js';
+import type { Pipeline, WorkItem, WebhookObservation } from '../src/shared/types.js';
 const mocks = vi.hoisted(() => ({ reconcile: vi.fn(), ensure: vi.fn(), config: vi.fn() }));
 vi.mock('../src/server/config.js', () => ({ demo: true, config: mocks.config }));
 vi.mock('../src/server/github.js', () => ({ ensureDevelopmentPullRequest: mocks.ensure }));
@@ -31,10 +31,13 @@ describe('signed push webhook', () => {
     expect(await get<WorkItem>('P#webhook', 'ITEM#item')).toMatchObject({ sourcePr: 42, status: 'in_progress', version: 2 });
     await githubWebhook(delivery());
     expect((await get<WorkItem>('P#webhook', 'ITEM#item'))?.version).toBe(2);
+    expect(await get<WebhookObservation>('P#webhook', 'WEBHOOK')).toMatchObject({ event: 'push', outcome: 'processed', finishedAt: expect.any(String) });
   });
   it('rejects forged signatures before accessing GitHub', async () => {
+    const before = await get('P#webhook', 'WEBHOOK');
     await expect(githubWebhook(delivery(payload, 'push', 'wrong'))).rejects.toMatchObject({ status: 401 });
     expect(mocks.ensure).not.toHaveBeenCalled();
+    expect(await get('P#webhook', 'WEBHOOK')).toEqual(before);
   });
   it('fails closed when no secret is configured', async () => {
     mocks.config.mockResolvedValue({ githubWebhookSecret: '' });
@@ -91,5 +94,25 @@ describe('signed push webhook', () => {
     });
     await githubWebhook(delivery());
     expect(await get<WorkItem>('P#webhook', 'ITEM#item')).toMatchObject({ status: 'ready', version: 2 });
+  });
+  it.each(['development', 'reconciliation'])('records failed %s processing without retaining errors, headers or payload', async failure => {
+    const error = new Error('private-token-and-payload');
+    (failure === 'development' ? mocks.ensure : mocks.reconcile).mockRejectedValue(error);
+    await expect(githubWebhook(delivery())).rejects.toBe(error);
+    const observation = await get<WebhookObservation>('P#webhook', 'WEBHOOK');
+    expect(observation).toMatchObject({ outcome: 'failed', event: 'push', finishedAt: expect.any(String) });
+    expect(Object.keys(observation!).sort()).toEqual(['event', 'finishedAt', 'outcome', 'receiptId', 'receivedAt', 'version']);
+    expect(JSON.stringify(observation)).not.toContain('private-');
+    (failure === 'development' ? mocks.ensure : mocks.reconcile).mockResolvedValue(failure === 'development' ? 42 : undefined);
+    await githubWebhook(delivery());
+    expect(await get('P#webhook', 'WEBHOOK')).toMatchObject({ outcome: 'processed' });
+  });
+  it('does not manufacture delivery evidence for unrelated repositories, inactive pipelines or pings', async () => {
+    const before = await get('P#webhook', 'WEBHOOK');
+    await githubWebhook(delivery({ ...payload, repository: { full_name: 'other/repo' } }));
+    await githubWebhook(delivery({}, 'ping'));
+    await save('ORG', 'PIPELINE#webhook', { ...pipeline, active: false, version: 2 }, 1);
+    await githubWebhook(delivery());
+    expect(await get('P#webhook', 'WEBHOOK')).toEqual(before);
   });
 });

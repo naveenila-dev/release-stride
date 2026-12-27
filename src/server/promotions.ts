@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { CodeBuildClient, StartBuildCommand } from '@aws-sdk/client-codebuild';
 import { AppError, requireActive, validateSelection } from './domain.js';
 import { demo } from './config.js';
+import { orderPromotion } from './dependencies.js';
 import { get, list, lock, save, unlock, writeAll } from './store.js';
 import type { Activity, ConflictRequest, Pipeline, Promotion, WorkItem } from '../shared/types.js';
 const builds = new CodeBuildClient({});
@@ -23,6 +24,11 @@ export async function queuePromotion(pipeline: Pipeline, itemIds: string[], targ
     requireActive(fresh);
     items = await Promise.all(itemIds.map(itemId => must<WorkItem>(pk, `ITEM#${itemId}`)));
     validateSelection(items, targetIndex, fresh);
+    const current = await list<WorkItem>(pk, 'ITEM#');
+    if (current.some(i => i.stageIndex === targetIndex - 1 && items.some(s => s.commitSha === i.commitSha) && !itemIds.includes(i.id))) throw new AppError(409, 'These work items share a squash commit. Select the complete group to avoid promoting unselected changes.');
+    items = orderPromotion(current, itemIds, targetIndex);
+    validateSelection(items, targetIndex, fresh);
+    itemIds = items.map(item => item.id);
   } catch (error) { await unlock(pk, id); throw error; }
   const promotion: Promotion = { id, pipelineId: pipeline.id, itemIds, targetIndex, requestedBy: actor, branch: `promotion/${id}`, status: 'queued', version: 1, createdAt: now() };
   try {
