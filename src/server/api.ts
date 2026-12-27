@@ -19,8 +19,8 @@ import { authRoute, currentUser } from './auth.js';
 import { config, demo } from './config.js';
 import { seed, resetDemo, currentDemoScenario } from './demo.js';
 import { demoScenarios } from '../shared/demo.js';
-import { AppError, branchFor, itemSchema, pipelineSchema, repositorySchema, requireActive, requireAdmin, requireMember, requireReleaseManager, validateSelection } from './domain.js';
-import { findRepositoryInstallation, listRepositoryCollaborators, lookupGithubMember, ensureRepositoryCollaborator, closeDevelopmentPullRequests, createBranch, installation, mergePullRequest, repoArgs, prepareRepository } from './github.js';
+import { AppError, branchFor, itemSchema, pipelineSchema, repositorySchema, repositorySetupSchema, requireActive, requireAdmin, requireMember, requireReleaseManager, validateSelection } from './domain.js';
+import { findRepositoryInstallation, listRepositoryCollaborators, lookupGithubMember, ensureRepositoryCollaborator, closeDevelopmentPullRequests, createBranch, installation, mergePullRequest, repoArgs, prepareRepository, previewRepositorySetup } from './github.js';
 import { get, list, lock, lockOwner, nextWorkItemNumber, save, unlock, writeAll } from './store.js';
 import type { Activity, GithubState, Board, ConflictRequest, Pipeline, Promotion, RegisteredUser, Organization, User, WorkItem } from '../shared/types.js';
 const now = () => new Date().toISOString();
@@ -112,6 +112,11 @@ async function handle(request: Request): Promise<Response> {
   }
   if (path === '/api/pipelines' && method === 'GET') {
     return json((await list<Pipeline>('ORG', 'PIPELINE#')).filter(p => user.role === 'admin' || p.members.includes(user.email)));
+  }
+  if (path === '/api/pipelines/preflight' && method === 'POST') {
+    requireAdmin(user);
+    const data = repositorySetupSchema.parse(await body(request));
+    return json(await previewRepositorySetup(data, demo));
   }
   if (path === '/api/pipelines' && method === 'POST') {
     requireAdmin(user);

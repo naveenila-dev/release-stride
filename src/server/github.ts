@@ -2,12 +2,12 @@ import { Octokit } from '@octokit/rest';
 import { createAppAuth } from '@octokit/auth-app';
 import { config } from './config.js';
 import { AppError, validatePullRequestBranches, verifiedPullRequest } from './domain.js';
-import type { CollaboratorPage, MemberCandidate, Pipeline, RepositoryCollaborator, WorkItem } from '../shared/types.js';
-export function repoArgs(pipeline: Pipeline) { const [owner, repo] = pipeline.repository.split('/'); return { owner, repo }; }
-export async function installation(pipeline: Pipeline) {
+import type { CollaboratorPage, MemberCandidate, Pipeline, RepositoryCollaborator, RepositorySetup, RepositorySetupPreview, WorkItem } from '../shared/types.js';
+export function repoArgs(pipeline: Pick<Pipeline, 'repository'>) { const [owner, repo] = pipeline.repository.split('/'); return { owner, repo }; }
+export async function installation(pipeline: Pick<Pipeline, 'installationId'>, timeout = 15_000) {
   const c = await config();
   if (!c.githubAppId || !c.githubPrivateKey) throw new AppError(503, 'Configure githubAppId and githubPrivateKey for the repository GitHub App in AWS Secrets Manager first. OAuth sign-in credentials do not grant repository access.');
-  return new Octokit({ authStrategy: createAppAuth, auth: { appId: c.githubAppId, privateKey: c.githubPrivateKey, installationId: pipeline.installationId }, request: { timeout: 15_000 } });
+  return new Octokit({ authStrategy: createAppAuth, auth: { appId: c.githubAppId, privateKey: c.githubPrivateKey, installationId: pipeline.installationId }, request: { timeout } });
 }
 const githubStatus = (error: unknown) => typeof error === 'object' && error !== null && 'status' in error ? error.status : undefined;
 // Resolve the configured repository App, never the separate OAuth sign-in App.
@@ -92,12 +92,12 @@ export async function lookupGithubMember(pipeline: Pipeline, username: string): 
     throw new AppError(502, 'GitHub lookup is unavailable. Try again, or add the member by email.');
   }
 }
-export async function prepareRepository(pipeline: Pipeline): Promise<string[]> {
+async function readRepositorySetup(pipeline: RepositorySetup, timeout?: number) {
   let gh: Awaited<ReturnType<typeof installation>>;
-  try { gh = await installation(pipeline); }
+  try { gh = await installation(pipeline, timeout); }
   catch (error) {
     if (error instanceof AppError) throw error;
-    throw new AppError(503, 'Could not initialize the repository GitHub App. Check githubAppId and githubPrivateKey in Secrets Manager; OAuth sign-in credentials are separate. Retry pipeline creation after correcting configuration.');
+    throw new AppError(503, 'Could not initialize the repository GitHub App. Check githubAppId and githubPrivateKey in Secrets Manager. OAuth sign-in credentials are separate. Correct the configuration and retry.');
   }
   const repo = repoArgs(pipeline);
   let data;
@@ -105,14 +105,31 @@ export async function prepareRepository(pipeline: Pipeline): Promise<string[]> {
   catch (error) { throw repositorySetupError(error, 'read repository settings'); }
   if (data.full_name?.toLowerCase() !== pipeline.repository.toLowerCase()) throw new AppError(409, 'Repository identity changed. Verify owner/repository in GitHub and update the pipeline form before retrying. No stage branches were created.');
   if (data.archived || data.disabled || data.allow_squash_merge === false || data.allow_merge_commit === true || data.allow_rebase_merge === true) throw new AppError(400, 'Repository must be active and allow only squash merging. Enable squash merging and disable merge commits and rebase merging in GitHub repository settings. Preserve required reviews, checks and branch protections; do not add the App to bypass lists.');
-  if (data.allow_squash_merge !== true || data.allow_merge_commit !== false || data.allow_rebase_merge !== false) throw new AppError(502, 'GitHub returned incomplete repository merge settings. Verify squash-only settings in GitHub and retry pipeline creation. No stage branches were created.');
+  if (data.allow_squash_merge !== true || data.allow_merge_commit !== false || data.allow_rebase_merge !== false) throw new AppError(502, 'GitHub returned incomplete repository merge settings. Verify squash-only settings in GitHub and retry. No stage branches were created.');
   // Check every branch before writing, so read-access failures cannot create a partial set.
   const heads = await Promise.all(pipeline.stages.map(async stage => {
-    try { return (await gh.repos.getBranch({ ...repo, branch: stage.branch })).data.commit.sha; }
+    let result;
+    try { result = await gh.repos.getBranch({ ...repo, branch: stage.branch }); }
     catch (error) { if (githubStatus(error) === 404) return undefined; throw repositorySetupError(error, `read stage branch "${stage.branch}"`); }
+    const sha = result.data?.commit?.sha;
+    if (typeof sha !== 'string' || !sha.trim()) throw new AppError(502, `GitHub returned an incomplete response for stage branch "${stage.branch}". Verify the branch in GitHub and retry. No stage branches were created.`);
+    return sha;
   }));
   const final = pipeline.stages.at(-1)!;
   if (!heads.at(-1)) throw new AppError(400, `Final stage "${final.name}" needs an existing base branch "${final.branch}" in ${pipeline.repository}. Create it in GitHub or select an existing branch; there is no next stage to copy from.`);
+  return { gh, repo, heads };
+}
+
+export async function previewRepositorySetup(pipeline: RepositorySetup, simulated: boolean): Promise<RepositorySetupPreview> {
+  const heads = simulated ? null : (await readRepositorySetup(pipeline, 5000)).heads;
+  const branches = pipeline.stages.map(({ branch }, index) => ({
+    branch, sourceBranch: heads?.[index] ? null : pipeline.stages[index + 1]?.branch ?? null
+  }));
+  return { simulated, branches };
+}
+
+export async function prepareRepository(pipeline: Pipeline): Promise<string[]> {
+  const { gh, repo, heads } = await readRepositorySetup(pipeline);
   const created: string[] = [];
   // For integration → uat → staging → main, prepare staging, then uat, then integration.
   for (let index = pipeline.stages.length - 2; index >= 0; index--) {
@@ -144,7 +161,7 @@ function repositorySetupError(error: unknown, action: string): AppError {
     ? 'Verify owner/repository and the App installation ID. Install the configured GitHub App on this repository, include it in the installation selection, and check whether the installation was removed or suspended. GitHub sign-in alone does not grant repository access.'
     : status === 403
     ? 'Check installation suspension, approved repository permissions (Contents read access is needed), organization access restrictions, and GitHub rate limits. Approve pending App permission changes and retry after any rate limit clears.'
-    : 'GitHub may be unavailable or rate limited. Check GitHub availability and installation access, then retry pipeline creation.';
+    : 'GitHub may be unavailable or rate limited. Check GitHub availability and installation access, then retry.';
   return new AppError(status === 401 || status === 404 ? 400 : 502, `Could not ${action}. ${detail} No stage branches were created.`);
 }
 export async function createBranch(pipeline: Pipeline, branch: string) {

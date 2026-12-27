@@ -7,6 +7,8 @@ export type Pipeline = {
   id: string; name: string; repository: string; installationId: number; stages: Stage[];
   members: string[]; memberGithubLogins?: Record<string, string>; releaseManagers?: string[]; active: boolean; version: number; createdAt: string;
 };
+export type RepositorySetup = Pick<Pipeline, 'repository' | 'installationId' | 'stages'>;
+export type RepositorySetupPreview = { simulated: boolean; branches: { branch: string; sourceBranch: string | null }[] };
 export type WorkItem = {
   id: string; pipelineId: string; key: string; title: string; type: 'feature' | 'bug' | 'task';
   ownerId: string; ownerEmail: string; branch: string; branchUrl?: string;

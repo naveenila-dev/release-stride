@@ -82,6 +82,9 @@ As administrator, choose **+ New pipeline**. Enter the disposable `owner/reposit
 then choose **Find App installation** to fill the installation ID (or enter it manually). If the App is not installed or the repository is not selected, choose **Need to install or configure repository access?** to open the configured App’s installation page. Review access and any organization approval in GitHub, then return and retry lookup.
 Add your verified member email and ordered stages, for example
 `integration → uat → main`. The final `main` branch already exists from step 2.
+Choose **Check repository and stages** to verify read access and squash-only settings
+and see which branches would be kept or created. The check makes no changes.
+Resolve any setup errors, then choose **Create pipeline** to recheck GitHub and save.
 Saving creates missing stage branches in GitHub and records the pipeline in AWS;
 it preserves existing branches and their protections. Configure reviews and the
 required CI check on all newly created stage branches before promoting.
