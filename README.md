@@ -31,6 +31,8 @@ ReleaseStride is developed as MIT open-source software. Current priorities are e
 
 Each stage represents a **Git branch**. Configure application deployment workflows in the connected repository to deploy merged changes to your environments.
 
+Use the [Repository Readiness and Feature Validation Guide](docs/repository-readiness.md) to configure a reusable repository baseline, CI/CD gates, user roles, and acceptance scenarios for the implemented features.
+
 ## Run the working local demo
 
 Requires Node.js 26+, npm, and Git.
