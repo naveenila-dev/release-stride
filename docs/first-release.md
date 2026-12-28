@@ -87,7 +87,7 @@ and see which branches would be kept or created. The check makes no changes.
 Resolve any setup errors, then choose **Create pipeline** to recheck GitHub and save.
 Saving creates missing stage branches in GitHub and records the pipeline in AWS;
 it preserves existing branches and their protections. Configure reviews and the
-required CI check on all newly created stage branches before promoting.
+required CI check on all newly created stage branches before promoting. Use **Pipeline details → Check GitHub integration** to inspect the configured requirements for each stage. If your repository uses code-owner approvals or required workflows, check the target branch’s CODEOWNERS coverage and the applicable GitHub rulesets before the first promotion.
 
 **Manage members** opens after creation. Verify membership and repository access;
 these are separate. Return to **Pipeline board**. The checklist now records this

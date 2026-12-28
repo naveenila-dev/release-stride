@@ -34,9 +34,11 @@ it('renders and exports observed, missing and unknown requirements with their pr
   const snapshot: IntegrationHealth = { ...data, checks: [
     { id: 'branch-reviews-1', title: 'Stage 1 approving reviews', status: 'passed', detail: 'At least 2 approving review(s) required by active branch rules.' },
     { id: 'branch-checks-1', title: 'Stage 1 required status checks', status: 'warning', detail: 'No named required status checks observed. Configure CI requirements.' },
+    { id: 'branch-code-owners-1', title: 'Stage 1 code-owner approvals', status: 'passed', detail: 'Inspect the target branch’s CODEOWNERS file.' },
+    { id: 'branch-workflows-1', title: 'Stage 1 required workflows', status: 'unknown', detail: 'Workflow rule inspection is incomplete or unavailable.' },
     { id: 'branch-reviews-2', title: 'Stage 2 approving reviews', status: 'unknown', detail: 'Requirement inspection is incomplete or unavailable. Verify permissions and retry.' }
   ] };
   const html = renderToStaticMarkup(React.createElement(IntegrationHealthSnapshot, { data: snapshot }));
-  for (const text of ['Stage 1 approving reviews', 'At least 2', 'passed', 'Stage 1 required status checks', 'warning', 'Stage 2 approving reviews', 'unknown', 'Verify permissions and retry', 'Passed means a requirement was observed', 'do not verify bypass permissions, required workflows', 'refresh after changes']) expect(html).toContain(text);
+  for (const text of ['Stage 1 approving reviews', 'At least 2', 'passed', 'Stage 1 required status checks', 'warning', 'Stage 2 approving reviews', 'unknown', 'Verify permissions and retry', 'Passed means a requirement was observed', 'Stage 1 code-owner approvals', 'CODEOWNERS', 'Stage 1 required workflows', 'Workflow rule inspection is incomplete', 'review bypass permissions', 'refresh after changes']) expect(html).toContain(text);
   expect(healthReport(snapshot).checks).toEqual(snapshot.checks);
 });

@@ -28,7 +28,7 @@ export async function integrationHealth(pipeline: Pipeline): Promise<Integration
   if (demo) {
     checks.splice(0);
     add('simulation', 'GitHub access', 'unknown', 'Local demo: installation permissions, repository settings and branches are simulated. No GitHub request was made.');
-    checks.push(...pipeline.stages.flatMap((_, index) => requirementChecks(index).map(check => ({ ...check, detail: 'Local demo: approving reviews and required status checks are not inspected. Verify requirements and bypass permissions in GitHub for a real installation.' }))));
+    checks.push(...pipeline.stages.flatMap((_, index) => requirementChecks(index).map(check => ({ ...check, detail: 'Local demo: stage requirements are unverified. Inspect requirements and bypass permissions in GitHub for a real installation.' }))));
     pipeline.stages.forEach((_, index) => add(`branch-protection-${index + 1}`, `Stage ${index + 1} protection`, 'unknown', 'Local demo: stage protection is not inspected. Verify reviews, required checks and bypass permissions in GitHub for a real installation.'));
   } else if (credentials) {
     try {

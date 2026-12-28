@@ -1,24 +1,28 @@
 import type { IntegrationHealth, Pipeline } from '../shared/types.js';
 import { installation, repoArgs } from './github.js';
 
-type Evidence = { reviews: number | null; checks: boolean | null };
+type ClassicEvidence = { reviews: number | null; checks: boolean | null; codeOwners: boolean | null };
+type RuleEvidence = ClassicEvidence & { workflows: boolean | null };
 type Check = IntegrationHealth['checks'][number];
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const count = (value: unknown) => Number.isSafeInteger(value) && Number(value) >= 0 ? Number(value) : null;
-function namedChecks(value: unknown, key: string): boolean | null {
+const flag = (value: unknown) => typeof value === 'boolean' ? value : null;
+const nonempty = (value: unknown) => typeof value === 'string' && value.trim().length > 0;
+function entriesEvidence(value: unknown, valid: (entry: Record<string, unknown>) => boolean): boolean | null {
   if (!Array.isArray(value)) return null;
-  if (value.some(entry => object(entry) && typeof entry[key] === 'string' && entry[key].trim())) return true;
+  if (value.some(entry => object(entry) && valid(entry))) return true;
   return value.length === 0 ? false : null;
 }
 
-// Interpret only the two requirements we report. Never return provider names,
-// URLs, ruleset sources, bypass actors or errors in the support report.
-function classicEvidence(data: unknown): Evidence {
-  if (!object(data) || typeof data.url !== 'string') return { reviews: null, checks: null };
+const namedChecks = (value: unknown) => entriesEvidence(value, entry => nonempty(entry.context));
+const workflowEntries = (value: unknown) => entriesEvidence(value, entry => nonempty(entry.path) && (count(entry.repository_id) ?? 0) > 0);
+
+function classicEvidence(data: unknown): ClassicEvidence | undefined {
+  if (!object(data) || typeof data.url !== 'string') return undefined;
   const reviews = data.required_pull_request_reviews;
   const checks = data.required_status_checks;
   const contexts = object(checks) && Array.isArray(checks.contexts) ? checks.contexts : null;
-  const named = object(checks) ? namedChecks(checks.checks, 'context') : null;
+  const named = object(checks) ? namedChecks(checks.checks) : null;
   let requiredChecks: boolean | null = null;
   if (checks == null) requiredChecks = false;
   else if (named === true || contexts?.some(value => typeof value === 'string' && value.trim())) requiredChecks = true;
@@ -29,57 +33,75 @@ function classicEvidence(data: unknown): Evidence {
     const modernAbsent = checks.checks === undefined || named === false;
     if (legacyAbsent && modernAbsent && (contexts || named === false)) requiredChecks = false;
   }
-  return { reviews: reviews == null ? 0 : object(reviews) ? count(reviews.required_approving_review_count) : null, checks: requiredChecks };
+  return {
+    reviews: reviews == null ? 0 : object(reviews) ? count(reviews.required_approving_review_count) : null,
+    checks: requiredChecks,
+    codeOwners: reviews == null ? false : object(reviews) ? flag(reviews.require_code_owner_reviews) : null
+  };
 }
 
-function ruleEvidence(data: unknown, link: unknown): Evidence {
-  if (!Array.isArray(data)) return { reviews: null, checks: null };
+function combineFlags(previous: boolean | null, next: boolean | null): boolean | null {
+  if (previous === true || next === true) return true;
+  return previous === false && next === false ? false : null;
+}
+
+function ruleEvidence(data: unknown, link: unknown): RuleEvidence | undefined {
+  if (!Array.isArray(data)) return undefined;
   // One bounded page. Even a missing Link header must not make a full page
   // look exhaustive. Positive evidence remains useful on a partial page.
   const complete = data.length < 100 && !(typeof link === 'string' && /rel="?next"?/.test(link));
   let reviews: number | null = complete ? 0 : null, checks: boolean | null = complete ? false : null;
+  let codeOwners: boolean | null = checks, workflows: boolean | null = checks;
   for (const rule of data) {
-    if (!object(rule) || typeof rule.type !== 'string') {
+    if (!object(rule) || !nonempty(rule.type)) {
       if (!reviews) reviews = null;
-      if (!checks) checks = null;
+      checks = combineFlags(checks, null);
+      codeOwners = combineFlags(codeOwners, null);
+      workflows = combineFlags(workflows, null);
       continue;
     }
+    const parameters = object(rule.parameters) ? rule.parameters : undefined;
     if (rule.type === 'pull_request') {
-      const value = object(rule.parameters) ? count(rule.parameters.required_approving_review_count) : null;
+      const value = count(parameters?.required_approving_review_count);
       if (value !== null && value > (reviews ?? 0)) reviews = value;
       else if (value === null && !reviews) reviews = null;
+      codeOwners = combineFlags(codeOwners, flag(parameters?.require_code_owner_review));
     }
     if (rule.type === 'required_status_checks') {
-      const value = object(rule.parameters) ? namedChecks(rule.parameters.required_status_checks, 'context') : null;
-      checks = checks === true || value === true ? true : value === null ? null : checks;
+      checks = combineFlags(checks, namedChecks(parameters?.required_status_checks));
+    }
+    if (rule.type === 'workflows') {
+      workflows = combineFlags(workflows, workflowEntries(parameters?.workflows));
     }
   }
-  return { reviews, checks };
+  return { reviews, checks, codeOwners, workflows };
 }
 
-export function requirementChecks(index: number, classic?: Evidence, rules?: Evidence): Check[] {
-  const suffix = 'This snapshot does not verify bypass permissions or guarantee a merge. Inspect branch protection and active rulesets in GitHub; keep the App out of bypass lists, then refresh after changes.';
+export function requirementChecks(index: number, classic?: ClassicEvidence, rules?: RuleEvidence): Check[] {
+  const suffix = 'Inspect branch protection and active rulesets in GitHub for bypass permissions and other merge requirements. Keep the App out of bypass lists and refresh after changes.';
+  const incomplete = 'Requirement inspection is incomplete or unavailable. Verify repository and stage access, Administration read and Metadata read permissions, GitHub availability and rate limits, then retry. A missing protection response (including 404), malformed data or partial rules page cannot establish absence.';
   const reviewCount = Math.max(classic?.reviews ?? 0, rules?.reviews ?? 0);
-  const hasChecks = classic?.checks === true || rules?.checks === true;
-  return (['reviews', 'checks'] as const).map(kind => {
-    const positive = kind === 'reviews' ? reviewCount > 0 : hasChecks;
-    const complete = classic?.[kind] != null && rules?.[kind] != null;
-    const fromClassic = kind === 'reviews' ? (classic?.reviews ?? 0) >= reviewCount && reviewCount > 0 : classic?.checks === true;
-    const source = fromClassic ? 'classic branch protection' : 'active branch rules';
-    let detail: string;
-    if (positive) {
-      detail = kind === 'reviews'
-        ? `At least ${reviewCount} approving review(s) required by ${source}. Other requirements may also apply.`
-        : `Named required status checks observed in ${source}. Required workflows and other requirements may also apply.`;
-    } else if (complete) {
-      detail = kind === 'reviews'
-        ? 'No positive approving-review count observed in classic protection or active branch rules. Ask a repository administrator to require approving reviews; code-owner and other review requirements need manual inspection.'
-        : 'No named required status checks observed in classic protection or active branch rules. Ask a repository administrator to configure CI requirements; required workflows need manual inspection.';
-    } else {
-      detail = 'Requirement inspection is incomplete or unavailable. Verify repository and stage access, Administration read and Metadata read permissions, GitHub availability and rate limits, then retry. A missing protection response (including 404), malformed data or partial rules page cannot establish absence.';
-    }
-    return { id: `branch-${kind}-${index + 1}`, title: `Stage ${index + 1} ${kind === 'reviews' ? 'approving reviews' : 'required status checks'}`, status: positive ? 'passed' : complete ? 'warning' : 'unknown', detail: `${detail} ${suffix}` };
-  });
+  const source = (fromClassic: boolean) => fromClassic ? 'classic branch protection' : 'active branch rules';
+  function row(kind: string, label: string, evidence: boolean | null, observed: string, absent: string, unknown = incomplete): Check {
+    const detail = evidence === true ? observed : evidence === false ? absent : unknown;
+    return { id: `branch-${kind}-${index + 1}`, title: `Stage ${index + 1} ${label}`,
+      status: evidence === true ? 'passed' : evidence === false ? 'warning' : 'unknown', detail: `${detail} ${suffix}` };
+  }
+  return [
+    row('reviews', 'approving reviews', reviewCount > 0 ? true : combineFlags(classic?.reviews === 0 ? false : null, rules?.reviews === 0 ? false : null),
+      `At least ${reviewCount} approving review(s) required by ${source(classic?.reviews === reviewCount)}. Other review requirements may also apply.`,
+      'No positive approving-review count observed in classic protection or active branch rules. Ask a repository administrator to require approving reviews.'),
+    row('checks', 'required status checks', combineFlags(classic?.checks ?? null, rules?.checks ?? null),
+      `Named required status checks observed in ${source(classic?.checks === true)}.`,
+      'No named required status checks observed in classic protection or active branch rules. Ask a repository administrator to review CI requirements.'),
+    row('code-owners', 'code-owner approvals', combineFlags(classic?.codeOwners ?? null, rules?.codeOwners ?? null),
+      `Code-owner approval is required by ${source(classic?.codeOwners === true)} for pull requests that change files with designated code owners. Review the target branch’s CODEOWNERS file in GitHub to see which changes it covers.`,
+      'No code-owner approval requirement observed in classic protection or active branch rules. Check whether your repository policy calls for code-owner approval.'),
+    row('workflows', 'required workflows', rules?.workflows ?? null,
+      'Required workflows observed in active branch rules. Review the applicable rulesets and workflow results in GitHub before promoting.',
+      'No required workflows observed in active branch rules. Review the required status checks result for checks enforced separately.',
+      'Workflow rule inspection is incomplete or unavailable. Verify repository and stage access, Metadata read permission, GitHub availability and rate limits, then retry. Malformed data or a partial rules page cannot establish absence.')
+  ];
 }
 
 export async function stageRequirements(gh: Awaited<ReturnType<typeof installation>>, pipeline: Pipeline, verified: boolean[]): Promise<Check[]> {

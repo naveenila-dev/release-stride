@@ -305,15 +305,19 @@ it('enforces pipeline-scoped manager access before any GitHub read, including in
 it('returns stage requirements through the authorized API and redacts provider rule details', async () => {
   mocks.protection.mockResolvedValue({ data: { url: 'private-url' } });
   mocks.rules.mockResolvedValue({ headers: {}, data: [
-    { type: 'pull_request', ruleset_source: 'private-org', parameters: { required_approving_review_count: 2, bypass_actors: ['private-actor'] } },
-    { type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'private-check', integration_id: 123 }] } }
+    { type: 'pull_request', ruleset_source: 'private-org', parameters: { required_approving_review_count: 2, require_code_owner_review: true, bypass_actors: ['private-actor'] } },
+    { type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'private-check', integration_id: 123 }] } },
+    { type: 'workflows', parameters: { workflows: [{ path: '.github/workflows/private-ci.yml', repository_id: 98765, ref: 'refs/heads/private-main' }] } }
   ] });
   const response = await api(new Request(`http://localhost:5173/api/pipelines/${pipeline.id}/integration-health`));
   expect(response.status).toBe(200);
   const data = await response.json();
   expect(check(data, 'branch-reviews-1')).toMatchObject({ status: 'passed', detail: expect.stringContaining('At least 2 approving review(s) required by active branch rules') });
   expect(check(data, 'branch-checks-2')).toMatchObject({ status: 'passed', detail: expect.stringContaining('Named required status checks observed in active branch rules') });
+  expect(check(data, 'branch-code-owners-1')).toMatchObject({ status: 'passed', detail: expect.stringContaining('Code-owner approval is required by active branch rules') });
+  expect(check(data, 'branch-workflows-2')).toMatchObject({ status: 'passed', detail: expect.stringContaining('Required workflows observed in active branch rules') });
   expect(JSON.stringify(data)).not.toContain('private-');
+  expect(JSON.stringify(data)).not.toContain('98765');
   for (const stage of pipeline.stages) {
     const args = { owner: 'private-owner', repo: 'private-repo', branch: stage.branch, request: { timeout: 4000 } };
     expect(mocks.protection).toHaveBeenCalledWith(args);
@@ -329,15 +333,17 @@ it('reports the strongest observed review count and accepts modern classic check
   expect(check(data, 'branch-checks-1').status).toBe('passed');
 });
 
-it('warns when both complete sources show no positive approval count or named status checks', async () => {
+it('keeps file-based approval and workflows separate from general approvals and status checks', async () => {
   mocks.protection.mockResolvedValue({ data: { url: 'private-url', required_pull_request_reviews: { required_approving_review_count: 0, require_code_owner_reviews: true }, required_status_checks: { contexts: [], checks: [] } } });
   mocks.rules.mockResolvedValue({ data: [
-    { type: 'pull_request', parameters: { required_approving_review_count: 0 } },
-    { type: 'required_workflows', parameters: { workflows: ['private-workflow'] } }
+    { type: 'pull_request', parameters: { required_approving_review_count: 0, require_code_owner_review: false } },
+    { type: 'workflows', parameters: { workflows: [{ path: 'private-workflow.yml', repository_id: 123 }] } }
   ], headers: {} });
   const data = await read();
-  expect(check(data, 'branch-reviews-1')).toMatchObject({ status: 'warning', detail: expect.stringContaining('code-owner and other review requirements need manual inspection') });
-  expect(check(data, 'branch-checks-1')).toMatchObject({ status: 'warning', detail: expect.stringContaining('required workflows need manual inspection') });
+  expect(check(data, 'branch-reviews-1')).toMatchObject({ status: 'warning', detail: expect.stringContaining('No positive approving-review count') });
+  expect(check(data, 'branch-checks-1')).toMatchObject({ status: 'warning', detail: expect.stringContaining('No named required status checks') });
+  expect(check(data, 'branch-code-owners-1')).toMatchObject({ status: 'passed', detail: expect.stringContaining('required by classic branch protection') });
+  expect(check(data, 'branch-workflows-1').status).toBe('passed');
   expect(JSON.stringify(data)).not.toContain('private-');
 });
 
@@ -346,6 +352,7 @@ it.each([401, 403, 404, 429, 500])('keeps failed requirement reads unknown and i
   mocks.rules.mockRejectedValueOnce({ status, response: { data: 'private-body' } });
   const data = await read();
   for (const id of ['branch-reviews-1', 'branch-checks-1']) expect(check(data, id)).toMatchObject({ status: 'unknown', detail: expect.stringContaining('including 404') });
+  for (const id of ['branch-code-owners-1', 'branch-workflows-1']) expect(check(data, id).status).toBe('unknown');
   for (const id of ['branch-reviews-2', 'branch-checks-2', 'repository', 'branch-1']) expect(check(data, id).status).toBe('passed');
   expect(JSON.stringify(data)).not.toContain('private-');
 });
@@ -404,10 +411,16 @@ it('keeps concurrent requirement snapshots isolated and rereads after changes', 
   const first = read();
   await vi.waitFor(() => expect(mocks.protection).toHaveBeenCalledTimes(2));
   mocks.protection.mockResolvedValue({ data: { url: 'private-url' } });
+  mocks.rules.mockResolvedValue({ data: [{ type: 'workflows', parameters: { workflows: [{ path: 'private-workflow.yml', repository_id: 123 }] } }], headers: {} });
   const second = await read();
-  finish({ data: { url: 'private-url', required_pull_request_reviews: { required_approving_review_count: 1 }, required_status_checks: { contexts: ['private-check'] } } });
-  expect(check(await first, 'branch-reviews-1').status).toBe('passed');
+  finish({ data: { url: 'private-url', required_pull_request_reviews: { required_approving_review_count: 1, require_code_owner_reviews: true }, required_status_checks: { contexts: ['private-check'] } } });
+  const firstSnapshot = await first;
+  expect(check(firstSnapshot, 'branch-reviews-1').status).toBe('passed');
+  expect(check(firstSnapshot, 'branch-code-owners-1').status).toBe('passed');
+  expect(check(firstSnapshot, 'branch-workflows-1').status).toBe('warning');
   expect(check(second, 'branch-reviews-1').status).toBe('warning');
+  expect(check(second, 'branch-code-owners-1').status).toBe('warning');
+  expect(check(second, 'branch-workflows-1').status).toBe('passed');
   expect(check(await read(), 'branch-reviews-1').status).toBe('warning');
 });
 
@@ -427,7 +440,37 @@ it('bounds requirement reads to two calls per stage at the maximum pipeline size
   const data = await integrationHealth({ ...pipeline, stages });
   expect(mocks.protection).toHaveBeenCalledTimes(8);
   expect(mocks.rules).toHaveBeenCalledTimes(8);
-  expect(data.checks.filter(row => /^branch-(reviews|checks)-/.test(row.id))).toHaveLength(16);
+  expect(data.checks.filter(row => /^branch-(reviews|checks|code-owners|workflows)-/.test(row.id))).toHaveLength(32);
+});
+
+it('reports workflows independently of classic reads and retains positive evidence on partial pages', async () => {
+  mocks.protection.mockRejectedValue({ status: 404 });
+  mocks.rules.mockResolvedValue({ headers: {}, data: [] });
+  let data = await read();
+  expect(check(data, 'branch-workflows-1').status).toBe('warning');
+  expect(check(data, 'branch-code-owners-1').status).toBe('unknown');
+
+  mocks.rules.mockResolvedValue({ headers: { link: '<private-page>; rel="next"' }, data: [
+    { type: 'workflows', parameters: { workflows: [{ path: 'private-workflow.yml', repository_id: 123 }] } },
+    { type: 'pull_request', parameters: { require_code_owner_review: true } }
+  ] });
+  data = await read();
+  expect(check(data, 'branch-workflows-1').status).toBe('passed');
+  expect(check(data, 'branch-code-owners-1').status).toBe('passed');
+  expect(JSON.stringify(data)).not.toContain('private-');
+});
+
+it.each([
+  { data: [], headers: { link: '<private-page>; rel="next"' } },
+  { data: Array.from({ length: 100 }, () => ({ type: 'creation' })), headers: {} },
+  { data: [{ type: 'workflows', parameters: { workflows: [{ path: '', repository_id: 123 }, { path: 'private-workflow.yml' }] } },
+    { type: 'pull_request', parameters: { require_code_owner_review: 'false' } }], headers: {} }
+])('keeps workflow and code-owner results unknown on partial or malformed rules reads', async rules => {
+  mocks.protection.mockResolvedValue({ data: { url: 'private-url' } });
+  mocks.rules.mockResolvedValue(rules);
+  const data = await read();
+  expect(check(data, 'branch-code-owners-1').status).toBe('unknown');
+  expect(check(data, 'branch-workflows-1').status).toBe('unknown');
 });
 
 it.each([
