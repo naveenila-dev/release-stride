@@ -27,6 +27,16 @@ it('renders and exports stage protection recovery without claiming reviews or ch
     { id: 'branch-protection-2', title: 'Stage 2 protection', status: 'unknown', detail: 'Stage protection could not be verified.' }
   ] };
   const html = renderToStaticMarkup(React.createElement(IntegrationHealthSnapshot, { data: snapshot }));
-  for (const value of ['Stage 1 protection', 'unprotected', 'warning', 'Stage 2 protection', 'unknown', 'Stage numbers follow the pipeline board order', 'do not verify required reviews', 'bypass permissions', 'refresh after changes']) expect(html).toContain(value);
+  for (const value of ['Stage 1 protection', 'unprotected', 'warning', 'Stage 2 protection', 'unknown', 'Stage numbers follow the pipeline board order', 'Separate requirement checks inspect classic protection and active branch rules', 'bypass permissions', 'refresh after changes']) expect(html).toContain(value);
+  expect(healthReport(snapshot).checks).toEqual(snapshot.checks);
+});
+it('renders and exports observed, missing and unknown requirements with their practical limits', () => {
+  const snapshot: IntegrationHealth = { ...data, checks: [
+    { id: 'branch-reviews-1', title: 'Stage 1 approving reviews', status: 'passed', detail: 'At least 2 approving review(s) required by active branch rules.' },
+    { id: 'branch-checks-1', title: 'Stage 1 required status checks', status: 'warning', detail: 'No named required status checks observed. Configure CI requirements.' },
+    { id: 'branch-reviews-2', title: 'Stage 2 approving reviews', status: 'unknown', detail: 'Requirement inspection is incomplete or unavailable. Verify permissions and retry.' }
+  ] };
+  const html = renderToStaticMarkup(React.createElement(IntegrationHealthSnapshot, { data: snapshot }));
+  for (const text of ['Stage 1 approving reviews', 'At least 2', 'passed', 'Stage 1 required status checks', 'warning', 'Stage 2 approving reviews', 'unknown', 'Verify permissions and retry', 'Passed means a requirement was observed', 'do not verify bypass permissions, required workflows', 'refresh after changes']) expect(html).toContain(text);
   expect(healthReport(snapshot).checks).toEqual(snapshot.checks);
 });

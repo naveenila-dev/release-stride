@@ -1,10 +1,10 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { IntegrationHealth, Pipeline } from '../src/shared/types.js';
-const mocks = vi.hoisted(() => ({ config: vi.fn(), get: vi.fn(), app: vi.fn(), repo: vi.fn(), webhook: vi.fn(), deliveries: vi.fn(), branch: vi.fn(), role: 'admin', email: 'manager@example.com' }));
+const mocks = vi.hoisted(() => ({ config: vi.fn(), get: vi.fn(), app: vi.fn(), repo: vi.fn(), webhook: vi.fn(), deliveries: vi.fn(), branch: vi.fn(), protection: vi.fn(), rules: vi.fn(), role: 'admin', email: 'manager@example.com' }));
 vi.mock('../src/server/config.js', () => ({ demo: false, config: mocks.config }));
 vi.mock('../src/server/store.js', async original => ({ ...await original<typeof import('../src/server/store.js')>(), get: mocks.get }));
 vi.mock('../src/server/auth.js', () => ({ currentUser: async () => ({ id: 'user', email: mocks.email, role: mocks.role }), authRoute: vi.fn() }));
-vi.mock('@octokit/rest', () => ({ Octokit: class { apps = { getInstallation: mocks.app, getWebhookConfigForApp: mocks.webhook, listWebhookDeliveries: mocks.deliveries }; repos = { get: mocks.repo, getBranch: mocks.branch }; } }));
+vi.mock('@octokit/rest', () => ({ Octokit: class { apps = { getInstallation: mocks.app, getWebhookConfigForApp: mocks.webhook, listWebhookDeliveries: mocks.deliveries }; repos = { get: mocks.repo, getBranch: mocks.branch, getBranchProtection: mocks.protection, getBranchRules: mocks.rules }; } }));
 import { integrationHealth } from '../src/server/integration-health.js';
 import { api } from '../src/server/api.js';
 const pipeline: Pipeline = { id: 'private-pipeline', name: 'private-name', repository: 'private-owner/private-repo', installationId: 12345, stages: [{ name: 'Internal', branch: 'private-dev' }, { name: 'Production', branch: 'private-main' }], members: ['manager@example.com'], releaseManagers: ['manager@example.com'], active: false, createdAt: '', version: 1 };
@@ -16,6 +16,8 @@ beforeEach(() => {
   mocks.config.mockResolvedValue({ appUrl: 'https://private-app.example.com', githubAppId: 'private-app', githubPrivateKey: 'private-key', githubWebhookSecret: 'private-secret', githubClientSecret: 'private-oauth' });
   mocks.webhook.mockResolvedValue({ data: { url: 'https://private-app.example.com/api/webhooks/github', content_type: 'json', insecure_ssl: '0', secret: 'private-masked-secret' } });
   mocks.deliveries.mockResolvedValue({ data: [] });
+  mocks.protection.mockResolvedValue({ data: { url: 'private-protection-url', required_pull_request_reviews: { required_approving_review_count: 1 }, required_status_checks: { contexts: ['private-check'] } } });
+  mocks.rules.mockResolvedValue({ data: [], headers: {} });
   mocks.app.mockResolvedValue({ data: { suspended_at: null, permissions: { contents: 'write', pull_requests: 'write', administration: 'write', metadata: 'read', checks: 'read', statuses: 'read' }, events: ['push', 'pull_request', 'delete'] } });
   mocks.repo.mockResolvedValue({ data: { id: 9876, full_name: pipeline.repository, archived: false, disabled: false, allow_squash_merge: true, allow_merge_commit: false, allow_rebase_merge: false } });
   mocks.branch.mockImplementation(async ({ branch }) => ({ data: { name: branch, protected: true, commit: { sha: 'private-commit' } } }));
@@ -147,6 +149,8 @@ it('does not contact GitHub for missing credentials and distinguishes OAuth from
   expect(check(data, 'github-access').status).toBe('unknown');
   expect(mocks.app).not.toHaveBeenCalled(); expect(mocks.repo).not.toHaveBeenCalled(); expect(mocks.webhook).not.toHaveBeenCalled();
   expect(mocks.deliveries).not.toHaveBeenCalled();
+  expect(mocks.protection).not.toHaveBeenCalled();
+  expect(mocks.rules).not.toHaveBeenCalled();
 });
 
 it('reports suspension, reduced grants and missing event subscriptions without treating them as healthy', async () => {
@@ -288,10 +292,155 @@ it('enforces pipeline-scoped manager access before any GitHub read, including in
   expect(mocks.webhook).not.toHaveBeenCalled();
   expect(mocks.deliveries).not.toHaveBeenCalled();
   expect(mocks.branch).not.toHaveBeenCalled();
+  expect(mocks.protection).not.toHaveBeenCalled();
+  expect(mocks.rules).not.toHaveBeenCalled();
   mocks.email = 'manager@example.com';
   const response = await request();
   expect(response.status).toBe(200);
   expect(response.headers.get('cache-control')).toBe('no-store');
   mocks.role = 'admin'; mocks.email = 'admin@example.com';
   expect((await request()).status).toBe(200);
+});
+
+it('returns stage requirements through the authorized API and redacts provider rule details', async () => {
+  mocks.protection.mockResolvedValue({ data: { url: 'private-url' } });
+  mocks.rules.mockResolvedValue({ headers: {}, data: [
+    { type: 'pull_request', ruleset_source: 'private-org', parameters: { required_approving_review_count: 2, bypass_actors: ['private-actor'] } },
+    { type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'private-check', integration_id: 123 }] } }
+  ] });
+  const response = await api(new Request(`http://localhost:5173/api/pipelines/${pipeline.id}/integration-health`));
+  expect(response.status).toBe(200);
+  const data = await response.json();
+  expect(check(data, 'branch-reviews-1')).toMatchObject({ status: 'passed', detail: expect.stringContaining('At least 2 approving review(s) required by active branch rules') });
+  expect(check(data, 'branch-checks-2')).toMatchObject({ status: 'passed', detail: expect.stringContaining('Named required status checks observed in active branch rules') });
+  expect(JSON.stringify(data)).not.toContain('private-');
+  for (const stage of pipeline.stages) {
+    const args = { owner: 'private-owner', repo: 'private-repo', branch: stage.branch, request: { timeout: 4000 } };
+    expect(mocks.protection).toHaveBeenCalledWith(args);
+    expect(mocks.rules).toHaveBeenCalledWith({ ...args, per_page: 100, page: 1 });
+  }
+});
+
+it('reports the strongest observed review count and accepts modern classic check contexts', async () => {
+  mocks.protection.mockResolvedValue({ data: { url: 'private-url', required_pull_request_reviews: { required_approving_review_count: 3 }, required_status_checks: { checks: [{ context: 'private-check' }] } } });
+  mocks.rules.mockResolvedValue({ data: [{ type: 'pull_request', parameters: { required_approving_review_count: 1 } }], headers: {} });
+  const data = await read();
+  expect(check(data, 'branch-reviews-1')).toMatchObject({ status: 'passed', detail: expect.stringContaining('At least 3 approving review(s) required by classic branch protection') });
+  expect(check(data, 'branch-checks-1').status).toBe('passed');
+});
+
+it('warns when both complete sources show no positive approval count or named status checks', async () => {
+  mocks.protection.mockResolvedValue({ data: { url: 'private-url', required_pull_request_reviews: { required_approving_review_count: 0, require_code_owner_reviews: true }, required_status_checks: { contexts: [], checks: [] } } });
+  mocks.rules.mockResolvedValue({ data: [
+    { type: 'pull_request', parameters: { required_approving_review_count: 0 } },
+    { type: 'required_workflows', parameters: { workflows: ['private-workflow'] } }
+  ], headers: {} });
+  const data = await read();
+  expect(check(data, 'branch-reviews-1')).toMatchObject({ status: 'warning', detail: expect.stringContaining('code-owner and other review requirements need manual inspection') });
+  expect(check(data, 'branch-checks-1')).toMatchObject({ status: 'warning', detail: expect.stringContaining('required workflows need manual inspection') });
+  expect(JSON.stringify(data)).not.toContain('private-');
+});
+
+it.each([401, 403, 404, 429, 500])('keeps failed requirement reads unknown and independent (%s)', async status => {
+  mocks.protection.mockRejectedValueOnce({ status, message: 'private-error' });
+  mocks.rules.mockRejectedValueOnce({ status, response: { data: 'private-body' } });
+  const data = await read();
+  for (const id of ['branch-reviews-1', 'branch-checks-1']) expect(check(data, id)).toMatchObject({ status: 'unknown', detail: expect.stringContaining('including 404') });
+  for (const id of ['branch-reviews-2', 'branch-checks-2', 'repository', 'branch-1']) expect(check(data, id).status).toBe('passed');
+  expect(JSON.stringify(data)).not.toContain('private-');
+});
+
+it('retains positive requirements when the other protection system is unavailable', async () => {
+  mocks.protection.mockRejectedValue({ status: 404 });
+  mocks.rules.mockResolvedValue({ data: [{ type: 'pull_request', parameters: { required_approving_review_count: 1 } }], headers: {} });
+  let data = await read();
+  expect(check(data, 'branch-reviews-1').status).toBe('passed');
+  expect(check(data, 'branch-checks-1').status).toBe('unknown');
+  mocks.protection.mockResolvedValue({ data: { url: 'private-url', required_status_checks: { contexts: ['private-check'] } } });
+  mocks.rules.mockRejectedValue({ status: 403 });
+  data = await read();
+  expect(check(data, 'branch-reviews-1').status).toBe('unknown');
+  expect(check(data, 'branch-checks-1').status).toBe('passed');
+});
+
+it.each([
+  { data: Array.from({ length: 100 }, () => ({ type: 'creation' })), headers: {} },
+  { data: [], headers: { link: '<private-next>; rel="next"' } },
+  { data: [{ type: 'pull_request', parameters: {} }, { type: 'required_status_checks', parameters: {} }], headers: {} },
+  { data: [null], headers: {} },
+  { data: null, headers: {} }
+])('does not establish absence from partial or malformed rule evidence', async rules => {
+  mocks.protection.mockResolvedValue({ data: { url: 'private-url' } });
+  mocks.rules.mockResolvedValue(rules);
+  const data = await read();
+  for (const id of ['branch-reviews-1', 'branch-checks-1']) expect(check(data, id).status).toBe('unknown');
+});
+
+it.each([null, {}, { url: 'private-url', required_pull_request_reviews: {}, required_status_checks: {} },
+  { url: 'private-url', required_pull_request_reviews: { required_approving_review_count: '1' }, required_status_checks: { contexts: [''] } }
+])('keeps missing or malformed classic evidence unknown', async classic => {
+  mocks.protection.mockResolvedValue({ data: classic });
+  const data = await read();
+  for (const id of ['branch-reviews-1', 'branch-checks-1']) expect(check(data, id).status).toBe('unknown');
+});
+
+it('skips requirements for unverified repository or stage identities', async () => {
+  mocks.repo.mockResolvedValueOnce({ data: { full_name: 'private-other/repo' } });
+  let data = await read();
+  expect(mocks.protection).not.toHaveBeenCalled();
+  expect(mocks.rules).not.toHaveBeenCalled();
+  expect(check(data, 'branch-reviews-1').status).toBe('unknown');
+  mocks.branch.mockResolvedValueOnce({ data: { name: 'private-redirect', protected: true } });
+  data = await read();
+  expect(mocks.protection).toHaveBeenCalledTimes(1);
+  expect(mocks.rules).toHaveBeenCalledTimes(1);
+  expect(check(data, 'branch-checks-1').status).toBe('unknown');
+  expect(check(data, 'branch-checks-2').status).toBe('passed');
+});
+
+it('keeps concurrent requirement snapshots isolated and rereads after changes', async () => {
+  let finish: (value: unknown) => void = () => {};
+  mocks.protection.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const first = read();
+  await vi.waitFor(() => expect(mocks.protection).toHaveBeenCalledTimes(2));
+  mocks.protection.mockResolvedValue({ data: { url: 'private-url' } });
+  const second = await read();
+  finish({ data: { url: 'private-url', required_pull_request_reviews: { required_approving_review_count: 1 }, required_status_checks: { contexts: ['private-check'] } } });
+  expect(check(await first, 'branch-reviews-1').status).toBe('passed');
+  expect(check(second, 'branch-reviews-1').status).toBe('warning');
+  expect(check(await read(), 'branch-reviews-1').status).toBe('warning');
+});
+
+it('retains positive evidence on a full rules page without claiming the other requirement absent', async () => {
+  mocks.protection.mockResolvedValue({ data: { url: 'private-url' } });
+  mocks.rules.mockResolvedValue({ headers: {}, data: [
+    { type: 'pull_request', parameters: { required_approving_review_count: 2 } },
+    ...Array.from({ length: 99 }, () => ({ type: 'creation' }))
+  ] });
+  const data = await read();
+  expect(check(data, 'branch-reviews-1').status).toBe('passed');
+  expect(check(data, 'branch-checks-1').status).toBe('unknown');
+});
+
+it('bounds requirement reads to two calls per stage at the maximum pipeline size', async () => {
+  const stages = Array.from({ length: 8 }, (_, index) => ({ name: `Stage ${index}`, branch: `private-stage-${index}` }));
+  const data = await integrationHealth({ ...pipeline, stages });
+  expect(mocks.protection).toHaveBeenCalledTimes(8);
+  expect(mocks.rules).toHaveBeenCalledTimes(8);
+  expect(data.checks.filter(row => /^branch-(reviews|checks)-/.test(row.id))).toHaveLength(16);
+});
+
+it.each([
+  { contexts: [], checks: [{ context: '' }] },
+  { contexts: [null], checks: [] },
+  { contexts: [], checks: 'private-malformed' },
+  { contexts: 'private-malformed', checks: [] }
+])('does not let an empty check representation mask malformed evidence in the other', async required_status_checks => {
+  mocks.protection.mockResolvedValue({ data: { url: 'private-url', required_status_checks } });
+  expect(check(await read(), 'branch-checks-1').status).toBe('unknown');
+});
+
+it('reports provider approval counts without an arbitrary application maximum', async () => {
+  mocks.protection.mockResolvedValue({ data: { url: 'private-url', required_pull_request_reviews: { required_approving_review_count: 10 } } });
+  expect(check(await read(), 'branch-reviews-1')).toMatchObject({ status: 'passed', detail: expect.stringContaining('At least 10 approving review(s)') });
 });
