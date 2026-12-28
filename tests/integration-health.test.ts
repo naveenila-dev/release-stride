@@ -440,7 +440,7 @@ it('bounds requirement reads to two calls per stage at the maximum pipeline size
   const data = await integrationHealth({ ...pipeline, stages });
   expect(mocks.protection).toHaveBeenCalledTimes(8);
   expect(mocks.rules).toHaveBeenCalledTimes(8);
-  expect(data.checks.filter(row => /^branch-(reviews|checks|code-owners|workflows)-/.test(row.id))).toHaveLength(32);
+  expect(data.checks.filter(row => /^branch-(reviews|checks|code-owners|workflows|stale-reviews|last-push)-/.test(row.id))).toHaveLength(48);
 });
 
 it('reports workflows independently of classic reads and retains positive evidence on partial pages', async () => {
@@ -486,4 +486,92 @@ it.each([
 it('reports provider approval counts without an arbitrary application maximum', async () => {
   mocks.protection.mockResolvedValue({ data: { url: 'private-url', required_pull_request_reviews: { required_approving_review_count: 10 } } });
   expect(check(await read(), 'branch-reviews-1')).toMatchObject({ status: 'passed', detail: expect.stringContaining('At least 10 approving review(s)') });
+});
+
+it.each(['classic', 'rules'] as const)('reports independent review freshness settings from %s through the API', async source => {
+  mocks.protection.mockResolvedValue({ data: { url: 'private-url', required_pull_request_reviews: null } });
+  const flags = { require_last_push_approval: true };
+  if (source === 'classic') mocks.protection.mockResolvedValue({ data: { url: 'private-url', required_pull_request_reviews: { ...flags, dismiss_stale_reviews: false, required_approving_review_count: 0 } } });
+  else mocks.rules.mockResolvedValue({ data: [{ type: 'pull_request', parameters: { ...flags, dismiss_stale_reviews_on_push: false, required_approving_review_count: 0 } }], headers: {} });
+  const response = await api(new Request(`http://localhost:5173/api/pipelines/${pipeline.id}/integration-health`));
+  expect(response.status).toBe(200);
+  const data = await response.json();
+  expect(check(data, 'branch-stale-reviews-1').status).toBe('warning');
+  expect(check(data, 'branch-last-push-1')).toMatchObject({ status: 'passed', detail: expect.stringContaining(source === 'classic' ? 'classic branch protection' : 'active branch rules') });
+  expect(check(data, 'branch-reviews-1').status).toBe('warning');
+  expect(JSON.stringify(data)).not.toContain('private-');
+});
+
+it('does not conflate stale-review dismissal with latest-push approval or a required review count', async () => {
+  mocks.protection.mockResolvedValue({ data: { url: 'private-url', required_pull_request_reviews: { dismiss_stale_reviews: true, require_last_push_approval: false, required_approving_review_count: 0 } } });
+  const data = await read();
+  expect(check(data, 'branch-stale-reviews-1')).toMatchObject({ status: 'passed', detail: expect.stringContaining('does not establish a positive required approval count') });
+  expect(check(data, 'branch-last-push-1').status).toBe('warning');
+  expect(check(data, 'branch-reviews-1').status).toBe('warning');
+});
+
+it.each([401, 403, 404, 429, 500])('leaves review freshness unknown on denied or failed reads (%s)', async status => {
+  mocks.protection.mockRejectedValue({ status, message: 'private-error' });
+  mocks.rules.mockRejectedValue({ status, message: 'private-error' });
+  const data = await read();
+  for (const kind of ['stale-reviews', 'last-push']) expect(check(data, `branch-${kind}-1`)).toMatchObject({ status: 'unknown', detail: expect.stringContaining('retry') });
+  expect(JSON.stringify(data)).not.toContain('private-');
+});
+
+it.each([undefined, null, 'true', 'false', 0, 1])('does not treat missing or malformed freshness flags as disabled (%s)', async flag => {
+  mocks.protection.mockResolvedValue({ data: { url: 'private-url', required_pull_request_reviews: { dismiss_stale_reviews: flag, require_last_push_approval: flag } } });
+  mocks.rules.mockResolvedValue({ data: [{ type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: flag, require_last_push_approval: flag } }], headers: {} });
+  const data = await read();
+  for (const kind of ['stale-reviews', 'last-push']) expect(check(data, `branch-${kind}-1`).status).toBe('unknown');
+});
+
+it('requires complete evidence for absence and retains positive freshness evidence on partial rules pages', async () => {
+  mocks.protection.mockRejectedValue({ status: 404 });
+  mocks.rules.mockResolvedValue({ data: [], headers: {} });
+  for (const kind of ['stale-reviews', 'last-push']) expect(check(await read(), `branch-${kind}-1`).status).toBe('unknown');
+  mocks.protection.mockResolvedValue({ data: { url: 'private-url' } });
+  mocks.rules.mockResolvedValue({ data: [{ type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: false, require_last_push_approval: false } }], headers: { link: '<private-next>; rel="next"' } });
+  let data = await read();
+  for (const kind of ['stale-reviews', 'last-push']) expect(check(data, `branch-${kind}-1`).status).toBe('unknown');
+  mocks.rules.mockResolvedValue({ data: [
+    { type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: true, require_last_push_approval: true } },
+    ...Array.from({ length: 99 }, () => ({ type: 'creation' }))
+  ], headers: {} });
+  data = await read();
+  for (const kind of ['stale-reviews', 'last-push']) expect(check(data, `branch-${kind}-1`).status).toBe('passed');
+});
+
+it('combines multiple freshness rules without letting malformed or disabled settings hide a requirement', async () => {
+  mocks.protection.mockRejectedValue({ status: 403 });
+  mocks.rules.mockResolvedValue({ data: [
+    { type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: false, require_last_push_approval: 'false' } },
+    null,
+    { type: 'pull_request', parameters: { dismiss_stale_reviews_on_push: true, require_last_push_approval: true } }
+  ], headers: {} });
+  const data = await read();
+  for (const kind of ['stale-reviews', 'last-push']) expect(check(data, `branch-${kind}-1`).status).toBe('passed');
+});
+
+it('does not attribute freshness settings to an unverified repository or branch', async () => {
+  mocks.branch.mockResolvedValue({ data: { name: 'private-renamed', protected: true } });
+  const data = await read();
+  for (const kind of ['stale-reviews', 'last-push']) expect(check(data, `branch-${kind}-1`).status).toBe('unknown');
+  expect(mocks.protection).not.toHaveBeenCalled();
+  expect(mocks.rules).not.toHaveBeenCalled();
+});
+
+it('keeps simultaneous freshness inspections and subsequent refreshes independent', async () => {
+  let finish!: (value: unknown) => void;
+  mocks.protection.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const first = read();
+  await vi.waitFor(() => expect(mocks.protection).toHaveBeenCalledTimes(2));
+  mocks.protection.mockResolvedValue({ data: { url: 'private-url' } });
+  const second = await read();
+  finish({ data: { url: 'private-url', required_pull_request_reviews: { dismiss_stale_reviews: true, require_last_push_approval: true } } });
+  const previous = await first;
+  for (const kind of ['stale-reviews', 'last-push']) {
+    expect(check(previous, `branch-${kind}-1`).status).toBe('passed');
+    expect(check(second, `branch-${kind}-1`).status).toBe('warning');
+    expect(check(await read(), `branch-${kind}-1`).status).toBe('warning');
+  }
 });

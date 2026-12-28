@@ -1,7 +1,7 @@
 import type { IntegrationHealth, Pipeline } from '../shared/types.js';
 import { installation, repoArgs } from './github.js';
 
-type ClassicEvidence = { reviews: number | null; checks: boolean | null; codeOwners: boolean | null };
+type ClassicEvidence = { reviews: number | null; checks: boolean | null; codeOwners: boolean | null; staleReviews: boolean | null; lastPush: boolean | null };
 type RuleEvidence = ClassicEvidence & { workflows: boolean | null };
 type Check = IntegrationHealth['checks'][number];
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -36,7 +36,9 @@ function classicEvidence(data: unknown): ClassicEvidence | undefined {
   return {
     reviews: reviews == null ? 0 : object(reviews) ? count(reviews.required_approving_review_count) : null,
     checks: requiredChecks,
-    codeOwners: reviews == null ? false : object(reviews) ? flag(reviews.require_code_owner_reviews) : null
+    codeOwners: reviews == null ? false : object(reviews) ? flag(reviews.require_code_owner_reviews) : null,
+    staleReviews: reviews == null ? false : object(reviews) ? flag(reviews.dismiss_stale_reviews) : null,
+    lastPush: reviews == null ? false : object(reviews) ? flag(reviews.require_last_push_approval) : null
   };
 }
 
@@ -52,12 +54,15 @@ function ruleEvidence(data: unknown, link: unknown): RuleEvidence | undefined {
   const complete = data.length < 100 && !(typeof link === 'string' && /rel="?next"?/.test(link));
   let reviews: number | null = complete ? 0 : null, checks: boolean | null = complete ? false : null;
   let codeOwners: boolean | null = checks, workflows: boolean | null = checks;
+  let staleReviews: boolean | null = checks, lastPush: boolean | null = checks;
   for (const rule of data) {
     if (!object(rule) || !nonempty(rule.type)) {
       if (!reviews) reviews = null;
       checks = combineFlags(checks, null);
       codeOwners = combineFlags(codeOwners, null);
       workflows = combineFlags(workflows, null);
+      staleReviews = combineFlags(staleReviews, null);
+      lastPush = combineFlags(lastPush, null);
       continue;
     }
     const parameters = object(rule.parameters) ? rule.parameters : undefined;
@@ -66,6 +71,8 @@ function ruleEvidence(data: unknown, link: unknown): RuleEvidence | undefined {
       if (value !== null && value > (reviews ?? 0)) reviews = value;
       else if (value === null && !reviews) reviews = null;
       codeOwners = combineFlags(codeOwners, flag(parameters?.require_code_owner_review));
+      staleReviews = combineFlags(staleReviews, flag(parameters?.dismiss_stale_reviews_on_push));
+      lastPush = combineFlags(lastPush, flag(parameters?.require_last_push_approval));
     }
     if (rule.type === 'required_status_checks') {
       checks = combineFlags(checks, namedChecks(parameters?.required_status_checks));
@@ -74,7 +81,7 @@ function ruleEvidence(data: unknown, link: unknown): RuleEvidence | undefined {
       workflows = combineFlags(workflows, workflowEntries(parameters?.workflows));
     }
   }
-  return { reviews, checks, codeOwners, workflows };
+  return { reviews, checks, codeOwners, workflows, staleReviews, lastPush };
 }
 
 export function requirementChecks(index: number, classic?: ClassicEvidence, rules?: RuleEvidence): Check[] {
@@ -97,6 +104,12 @@ export function requirementChecks(index: number, classic?: ClassicEvidence, rule
     row('code-owners', 'code-owner approvals', combineFlags(classic?.codeOwners ?? null, rules?.codeOwners ?? null),
       `Code-owner approval is required by ${source(classic?.codeOwners === true)} for pull requests that change files with designated code owners. Review the target branch’s CODEOWNERS file in GitHub to see which changes it covers.`,
       'No code-owner approval requirement observed in classic protection or active branch rules. Check whether your repository policy calls for code-owner approval.'),
+    row('stale-reviews', 'stale-review dismissal', combineFlags(classic?.staleReviews ?? null, rules?.staleReviews ?? null),
+      `Stale approving reviews are dismissed after new reviewable commits by ${source(classic?.staleReviews === true)}. This setting does not establish a positive required approval count; inspect approving reviews separately.`,
+      'No stale-review dismissal observed in classic protection or active branch rules. Ask a repository administrator to review whether approvals should be dismissed after code changes. Latest-push approval is a separate setting.'),
+    row('last-push', 'latest-push approval', combineFlags(classic?.lastPush ?? null, rules?.lastPush ?? null),
+      `Approval of the most recent reviewable push by someone other than its pusher is required by ${source(classic?.lastPush === true)}. This does not mean every previous approval is dismissed or that the current PR is approved.`,
+      'No latest-push approval requirement observed in classic protection or active branch rules. Ask a repository administrator to review whether the latest reviewable push should need another person’s approval. Stale-review dismissal is a separate setting.'),
     row('workflows', 'required workflows', rules?.workflows ?? null,
       'Required workflows observed in active branch rules. Review the applicable rulesets and workflow results in GitHub before promoting.',
       'No required workflows observed in active branch rules. Review the required status checks result for checks enforced separately.',

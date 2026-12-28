@@ -2,6 +2,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import { healthReport, IntegrationHealthSnapshot } from '../src/web/integration-health';
+import { requirementChecks } from '../src/server/stage-requirements';
 import type { IntegrationHealth } from '../src/shared/types';
 const data: IntegrationHealth = { simulated: false, checkedAt: '2026-01-01T00:00:00Z', checks: [{ id: 'webhook-delivery', title: 'Signed webhook processing', status: 'failed', detail: 'Restore integration access and redeliver the event.' }], webhook: { event: 'push', outcome: 'failed', receivedAt: '2026-01-01T00:00:00Z' }, reconciliation: { checkedAt: null, unacknowledgedAlerts: 2 } };
 it('shows actionable failures, timestamps and the distinction between sign-in, delivery and reconciliation', () => {
@@ -41,4 +42,18 @@ it('renders and exports observed, missing and unknown requirements with their pr
   const html = renderToStaticMarkup(React.createElement(IntegrationHealthSnapshot, { data: snapshot }));
   for (const text of ['Stage 1 approving reviews', 'At least 2', 'passed', 'Stage 1 required status checks', 'warning', 'Stage 2 approving reviews', 'unknown', 'Verify permissions and retry', 'Passed means a requirement was observed', 'Stage 1 code-owner approvals', 'CODEOWNERS', 'Stage 1 required workflows', 'Workflow rule inspection is incomplete', 'review bypass permissions', 'refresh after changes']) expect(html).toContain(text);
   expect(healthReport(snapshot).checks).toEqual(snapshot.checks);
+});
+
+it('renders and exports review freshness evidence with separate meanings and recovery guidance', () => {
+  const checks = requirementChecks(0,
+    { reviews: 0, checks: false, codeOwners: false, staleReviews: true, lastPush: false },
+    { reviews: 0, checks: false, codeOwners: false, staleReviews: false, lastPush: false, workflows: false });
+  const snapshot = { ...data, checks: [...checks, ...requirementChecks(1)] };
+  const html = renderToStaticMarkup(React.createElement(IntegrationHealthSnapshot, { data: snapshot }));
+  for (const text of ['Stage 1 stale-review dismissal', 'Stage 1 latest-push approval', 'does not establish a positive required approval count', 'No latest-push approval requirement', 'Stage 2 stale-review dismissal', 'Stage 2 latest-push approval', 'Requirement inspection is incomplete', 'someone other than the pusher', 'do not prove the current PR is approved']) expect(html).toContain(text);
+  const report = healthReport(snapshot);
+  expect(report.checks).toEqual(snapshot.checks);
+  expect(report.checks.find(row => row.id === 'branch-stale-reviews-1')?.status).toBe('passed');
+  expect(report.checks.find(row => row.id === 'branch-last-push-1')?.status).toBe('warning');
+  expect(report.checks.find(row => row.id === 'branch-last-push-2')?.status).toBe('unknown');
 });
