@@ -93,4 +93,37 @@ describe('AWS deployment environments', () => {
     expect(tagKeys).not.toContain('Environment');
     expect(tagKeys).not.toContain('SourceBranch');
   });
+
+  it('queues webhooks in FIFO order with bounded retries, retained dead letters and a scoped processor', () => {
+    const app = new cdk.App({ outdir: join(temporaryDirectory, 'webhooks') });
+    const template = Template.fromStack(createStack(app));
+    template.resourceCountIs('AWS::SQS::Queue', 2);
+    template.hasResourceProperties('AWS::SQS::Queue', {
+      FifoQueue: true, SqsManagedSseEnabled: true, VisibilityTimeout: 720, MessageRetentionPeriod: 1209600,
+      RedrivePolicy: { deadLetterTargetArn: Match.anyValue(), maxReceiveCount: 5 }
+    });
+    template.hasResource('AWS::SQS::Queue', { DeletionPolicy: 'Retain', UpdateReplacePolicy: 'Retain' });
+    template.hasResourceProperties('AWS::Lambda::Function', {
+      Handler: 'webhook-consumer.handler', Runtime: 'nodejs26.x', Timeout: 120, ReservedConcurrentExecutions: Match.absent(),
+      Environment: { Variables: Match.objectLike({ WEBHOOK_QUEUE_ARN: Match.anyValue(), TABLE_NAME: Match.anyValue(), CONFIG_SECRET_ARN: Match.anyValue() }) }
+    });
+    template.hasResourceProperties('AWS::Lambda::EventSourceMapping', {
+      BatchSize: 1, FunctionResponseTypes: ['ReportBatchItemFailures'], ScalingConfig: { MaximumConcurrency: 2 }
+    });
+    template.hasResourceProperties('AWS::DynamoDB::Table', { TimeToLiveSpecification: { AttributeName: 'expiresAt', Enabled: true } });
+    template.hasResourceProperties('AWS::CloudWatch::Alarm', { Threshold: 300, EvaluationPeriods: 1, TreatMissingData: 'notBreaching', MetricName: 'ApproximateAgeOfOldestMessage' });
+    template.hasResourceProperties('AWS::CloudWatch::Alarm', { Threshold: 1, MetricName: 'ApproximateNumberOfMessagesVisible' });
+    const policies = Object.entries(template.findResources('AWS::IAM::Policy'));
+    const processor = policies.find(([id]) => id.startsWith('WebhookProcessor'))![1];
+    const processorActions = processor.Properties.PolicyDocument.Statement.flatMap((statement: any) => statement.Action);
+    expect(processorActions).toContain('sqs:ReceiveMessage');
+    expect(processorActions).not.toContain('sqs:SendMessage');
+    expect(processorActions).not.toContain('codebuild:StartBuild');
+    const apiPolicy = policies.find(([id]) => id.startsWith('ApiServiceRole'))![1];
+    const apiActions = apiPolicy.Properties.PolicyDocument.Statement.flatMap((statement: any) => statement.Action);
+    expect(apiActions).toContain('sqs:SendMessage');
+    expect(apiActions).not.toContain('sqs:ReceiveMessage');
+    template.hasOutput('WebhookQueueUrl', { Value: Match.anyValue() });
+    template.hasOutput('WebhookDeadLetterQueueUrl', { Value: Match.anyValue() });
+  });
 });

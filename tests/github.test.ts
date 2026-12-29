@@ -46,9 +46,9 @@ describe('repository stage preparation', () => {
     [401, 400, 'authentication failed'],
     [404, 400, 'App installation ID'],
     [403, 502, 'rate limits'],
-    [429, 502, 'retry pipeline creation'],
-    [503, 502, 'retry pipeline creation'],
-    [undefined, 502, 'retry pipeline creation']
+    [429, 502, 'Check GitHub availability'],
+    [503, 502, 'Check GitHub availability'],
+    [undefined, 502, 'Check GitHub availability']
   ])('explains repository read failure %s without exposing upstream details or creating branches', async (status, expected, guidance) => {
     mocks.get.mockRejectedValue({ status, message: 'private-token', response: { data: 'private-payload' } });
     const error = await prepareRepository(pipeline).catch(error => error);

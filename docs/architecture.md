@@ -16,6 +16,12 @@ flowchart LR
   L --> SEC[Secrets Manager]
   L <--> O[Google / GitHub OAuth]
   L --> GH[GitHub App API]
+  L --> Q[SQS FIFO webhook queue]
+  Q --> WH[Webhook Lambda processor]
+  Q --> DLQ[Retained dead-letter queue]
+  WH --> D
+  WH --> SEC
+  WH --> GH
   L --> CB[CodeBuild Git worker]
   CB --> D
   CB --> SEC
@@ -103,9 +109,9 @@ The GitHub App needs Contents write permission and must satisfy branch creation 
 
 ## Development PR automation
 
-`POST /api/webhooks/github` accepts signed GitHub App push deliveries without a browser session or browser-origin check. A configured `githubWebhookSecret` and valid raw-body HMAC-SHA256 signature are required before parsing or accessing pipeline data. Only active pipelines matching the installation and repository, and tracked `in_progress` branches at stage zero, are considered. Tags and branch deletion events are ignored.
+`POST /api/webhooks/github` accepts signed GitHub App push deliveries without a browser session or browser-origin check. A configured `githubWebhookSecret` and valid raw-body HMAC-SHA256 signature are required before parsing or accessing pipeline data. Only active pipelines matching the installation and repository, and tracked `in_progress` branches at stage zero, are considered. Tag pushes are ignored; signed pull-request and branch-deletion events reconcile without opening development PRs.
 
-The handler discovers existing PRs for the work branch and first-stage base before comparing commits and creating a PR. Initial branch creation has no commits ahead and is ignored. Open, closed and merged PRs are reused; concurrent create conflicts are resolved by re-querying GitHub. The source PR number is saved with a version check and is displayed by the board; readiness still requires explicit merged-PR verification. PR creation does not merge changes or advance the work item. Processing is synchronous, so failed deliveries need GitHub redelivery or another push. Discard and webhook creation can race with external GitHub operations; avoid discarding during an active push.
+The processor discovers existing PRs for the work branch and first-stage base before comparing commits and creating a PR. Initial branch creation has no commits ahead and is ignored. Open, closed and merged PRs are reused; concurrent create conflicts are resolved by re-querying GitHub. The source PR number is saved with a version check and is displayed by the board; readiness still requires explicit merged-PR verification. PR creation does not merge changes or advance the work item. In live installations the receiver queues normalized event hints after verification and returns 202 only after acceptance. A dedicated SQS consumer processes events asynchronously; the local simulation retains synchronous processing. Discard and webhook creation can race with external GitHub operations; avoid discarding during an active push.
 
 Each work card offers clipboard copying of its branch name, success feedback and a manual-copy error message if clipboard access fails. Developers fetch and check out that branch in VS Code or Cursor, then commit and push normally.
 
@@ -114,3 +120,15 @@ Each work card offers clipboard copying of its branch name, success feedback and
 `POST /api/pipelines/:pipelineId/items/:itemId/owner` accepts a new member email, a reason and the reviewed work version. Administrators and pipeline release managers can transfer open work and its open conflict requests in one DynamoDB transaction, including an Activity event. The transaction checks the pipeline version, recipient account version (or continued absence for an invitation), item/request versions and promotion lock. It neither changes repository access nor moves Git progress. Completed and discarded ownership and resolved request assignees remain historical.
 
 Without a promotion, the transfer acquires and atomically releases a temporary pipeline lock. With an existing conflict or awaiting-review promotion, it checks and retains that lock and advances the promotion version to invalidate concurrent conflict requests or resolution submissions based on the former owner. Queued, running, failed or unidentified lock owners block reassignment until worker recovery. Target accounts disabled during a transfer or concurrent membership changes invalidate the whole transaction. The transfer never releases another operation's lock. Already authorized external GitHub requests may finish, but stale promotion writes cannot overwrite the new ownership.
+
+## Durable webhook delivery
+
+The receiver keeps repository/installation identity, event kind, delivery ID, receive time, a payload digest and bounded push hints. It stores no raw event body, actor, commits, signature or credentials in the queue. Each pipeline uses its own FIFO message group. Fan-out uses batches of at most ten messages, verifies every entry was accepted, and retains stable deduplication IDs on partial failure; an incomplete batch returns 503 instead of acknowledging missing pipelines. The consumer validates the source queue ARN, group and envelope before processing, then rechecks that the pipeline is active and still matches the identity. It opens/reuses development PRs and reconciles live state using the existing conditional writes; it never queues a new promotion or releases an unmatched lock.
+
+The consumer writes `DELIVERY#<id>` and `DELIVERY_HISTORY#<receivedAt>#<id>` together in the pipeline partition. Completed/skipped receipts suppress repeat processing after the SQS deduplication window. Each attempt conditionally records processing and its outcome. A crash can leave an unfinished receipt; a queue retry resumes against live GitHub state. Processing and GitHub effects are not one distributed transaction, so the implementation depends on verified PR reuse, squash-merge reconciliation, saved versions and matching lock release rather than claiming exactly-once external effects.
+
+Receipt and history rows have a top-level `expiresAt` DynamoDB TTL of 30 days from first processing. Other records have no TTL. History reads query at most 20 newest time-prefixed rows; API responses explicitly select IDs, event kinds, states, attempts, versions and timestamps, omitting the stored envelope/digest. The redacted integration report also omits delivery IDs and queue data.
+
+CDK configures encrypted FIFO source/dead-letter queues with 14-day retention, a two-minute processor, a 12-minute visibility timeout, one-message batches, two concurrent pipeline groups and partial-batch failure reporting. A failed batch stops before later messages. Five failed receives send the message to the dead-letter queue; that releases its FIFO position. Manual retry and redrive append later messages, so ordering is arrival order, not GitHub chronology. Live state reconciliation prevents older hints from rolling the board back. The API can only send; the processor can consume and update state but cannot start CodeBuild. Queue-age and dead-letter alarms have no notification actions by default.
+
+Manager recovery uses a reviewed receipt version to send the retained envelope with a stable retry deduplication suffix before conditionally recording a queued state and requesting actor. A crash cannot leave a queued receipt without a durable message. An ambiguous send retains the failed state and retry ID unless a consumer already advanced that version. If processing wins the status-write race, the consumer state is retained and the requesting actor is recorded separately. Concurrent native retries and manual queued copies are suppressed after success. Provider messages and raw queue bodies are never logged by the handler. See the [AWS recovery guide](aws-deployment.md#durable-webhook-processing-and-recovery) for timeout, dead-letter, retention and rollout limits.

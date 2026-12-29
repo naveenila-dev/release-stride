@@ -4,8 +4,8 @@ import { AppError } from './domain.js';
 import { get, save } from './store.js';
 
 // Keep bounded evidence, never event bodies, headers, actor identities or errors.
-export async function observeWebhook(pipelineId: string, event: WebhookObservation['event']) {
-  const receipt = { receiptId: randomUUID(), event, receivedAt: new Date().toISOString(), outcome: 'processing' as const };
+export async function observeWebhook(pipelineId: string, event: WebhookObservation['event'], receivedAt = new Date().toISOString()) {
+  const receipt = { receiptId: randomUUID(), event, receivedAt, outcome: 'processing' as const };
   await update(pipelineId, current => current && current.receivedAt > receipt.receivedAt ? null : receipt);
   return receipt.receiptId;
 }

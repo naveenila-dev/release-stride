@@ -2,6 +2,8 @@ import { reconcileGithub } from './reconciliation.js';
 import { onboarding } from './onboarding.js';
 import { appInstallationUrl } from './github.js';
 import { reassignWorkItem, reassignmentSchema } from './reassignment.js';
+import { retryWebhookDelivery, webhookDeliveries } from './webhook-deliveries.js';
+import { deliveryIdSchema } from './webhook-queue.js';
 import { integrationHealth } from './integration-health.js';
 import { deploymentTracking, demoDeploymentTracking } from './deployments.js';
 import { queuePromotion, recordPromotion } from './promotions.js';
@@ -17,8 +19,8 @@ import { authRoute, currentUser } from './auth.js';
 import { config, demo } from './config.js';
 import { seed, resetDemo, currentDemoScenario } from './demo.js';
 import { demoScenarios } from '../shared/demo.js';
-import { AppError, branchFor, itemSchema, pipelineSchema, repositorySchema, requireActive, requireAdmin, requireMember, requireReleaseManager, validateSelection } from './domain.js';
-import { findRepositoryInstallation, listRepositoryCollaborators, lookupGithubMember, ensureRepositoryCollaborator, closeDevelopmentPullRequests, createBranch, installation, mergePullRequest, repoArgs, prepareRepository } from './github.js';
+import { AppError, branchFor, itemSchema, pipelineSchema, repositorySchema, repositorySetupSchema, requireActive, requireAdmin, requireMember, requireReleaseManager, validateSelection } from './domain.js';
+import { findRepositoryInstallation, listRepositoryCollaborators, lookupGithubMember, ensureRepositoryCollaborator, closeDevelopmentPullRequests, createBranch, installation, mergePullRequest, repoArgs, prepareRepository, previewRepositorySetup } from './github.js';
 import { get, list, lock, lockOwner, nextWorkItemNumber, save, unlock, writeAll } from './store.js';
 import type { Activity, GithubState, Board, ConflictRequest, Pipeline, Promotion, RegisteredUser, Organization, User, WorkItem } from '../shared/types.js';
 const now = () => new Date().toISOString();
@@ -111,6 +113,11 @@ async function handle(request: Request): Promise<Response> {
   if (path === '/api/pipelines' && method === 'GET') {
     return json((await list<Pipeline>('ORG', 'PIPELINE#')).filter(p => user.role === 'admin' || p.members.includes(user.email)));
   }
+  if (path === '/api/pipelines/preflight' && method === 'POST') {
+    requireAdmin(user);
+    const data = repositorySetupSchema.parse(await body(request));
+    return json(await previewRepositorySetup(data, demo));
+  }
   if (path === '/api/pipelines' && method === 'POST') {
     requireAdmin(user);
     const data = pipelineSchema.parse(await body(request));
@@ -125,6 +132,17 @@ async function handle(request: Request): Promise<Response> {
   if (!match) throw new AppError(404, 'Route not found.');
   const pipeline = await must<Pipeline>('ORG', `PIPELINE#${match[1]}`), pk = `P#${pipeline.id}`, tail = match[2];
   requireMember(user, pipeline);
+  if (tail === '/webhook-deliveries' && method === 'GET') {
+    requireReleaseManager(user, pipeline);
+    return json(await webhookDeliveries(pipeline));
+  }
+  const retryDelivery = tail.match(/^\/webhook-deliveries\/([^/]+)\/retry$/);
+  if (retryDelivery && method === 'POST') {
+    requireReleaseManager(user, pipeline);
+    const { version } = z.object({ version: z.number().int().positive() }).parse(await body(request));
+    await retryWebhookDelivery(pipeline, deliveryIdSchema.parse(retryDelivery[1]), version, user);
+    return json({ ok: true, queued: true }, 202);
+  }
   if (!tail && method === 'GET') return json(await board(pipeline));
   const deploymentMatch = tail.match(/^\/deployments\/([^/]+)$/);
   if (deploymentMatch && method === 'GET') {

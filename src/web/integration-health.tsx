@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { IntegrationHealth } from '../shared/types';
+import { WebhookDeliveriesPanel } from './webhook-deliveries';
 
 export function IntegrationHealthPanel({ pipelineId }: { pipelineId: string }) {
   const [data, setData] = useState<IntegrationHealth | null>(null), [error, setError] = useState('');
@@ -24,12 +25,13 @@ export function IntegrationHealthPanel({ pipelineId }: { pipelineId: string }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   return <section className="readiness-panel" aria-label="Integration health" aria-busy={loading}>
-    <p>Read-only checks of GitHub access, recent GitHub delivery outcomes and recorded webhook processing. These checks do not change repository settings, branches, reviews or Git progress.</p>
+    <p>Read-only checks of GitHub access, stage protection, recent GitHub delivery outcomes and recorded webhook processing. These checks do not change repository settings, branches, reviews or Git progress.</p>
     <div className="onboarding-actions"><button className="button" disabled={loading} onClick={() => setRevision(value => value + 1)}>Refresh integration health</button><button className="button" disabled={loading || !data} onClick={download}>Download redacted report</button></div>
     <p className="muted">The report contains check results and timestamps. Repository, branch and pipeline names, people, installation IDs, payloads and credentials are omitted. Review it before sharing.</p>
     {loading && <p role="status">Checking integration health…</p>}
     {error && <p className="form-error" role="alert">{error} Refresh integration health to retry.</p>}
     {data && <IntegrationHealthSnapshot data={data}/>}
+    <WebhookDeliveriesPanel pipelineId={pipelineId}/>
   </section>;
 }
 
@@ -46,6 +48,7 @@ export function IntegrationHealthSnapshot({ data }: { data: IntegrationHealth })
   return <>
     {data.simulated && <p className="notice">SIMULATED · Local demo diagnostics. No GitHub request was made; no real delivery is verified.</p>}
     <p><small>Checked {new Date(data.checkedAt).toLocaleString()}</small></p>
+    <p>Stage numbers follow the pipeline board order. Protection results report GitHub's branch flag. Separate requirement checks inspect classic protection and active branch rules for approving-review counts, named status checks, code-owner approvals, stale-review dismissal, latest-push approval, required conversation resolution and required workflows. Passed means a requirement was observed. Warning means the available inspection was complete and found no such requirement. Unknown means the evidence was incomplete. Stale-review dismissal removes old approvals after new reviewable commits; latest-push approval requires someone other than the pusher to approve the most recent reviewable push. These settings are separate and do not prove the current PR is approved. Ask a repository administrator to review bypass permissions and any other merge requirements in GitHub, then refresh after changes.</p>
     <ul className="readiness-checks">{data.checks.map(check => <li key={check.id}><span className={`item-status ${check.status === 'failed' ? 'failed' : check.status === 'warning' ? 'running' : ''}`}>{check.status}</span><span><strong>{check.title}</strong><small>{check.detail}</small></span></li>)}</ul>
     <dl><dt>Latest recorded signed event</dt><dd>{data.webhook ? `${data.webhook.event} · ${data.webhook.outcome} · received ${data.webhook.receivedAt}${data.webhook.finishedAt ? ` · finished ${data.webhook.finishedAt}` : ''}` : 'No matching delivery recorded'}</dd>
       <dt>Last reconciliation</dt><dd>{data.reconciliation.checkedAt ?? 'Not recorded'}</dd><dt>Outstanding reconciliation alerts</dt><dd>{data.reconciliation.unacknowledgedAlerts}</dd></dl>
