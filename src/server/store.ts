@@ -7,7 +7,7 @@ const client = DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOpt
 const memory = new Map<string, any>();
 const table = () => process.env.TABLE_NAME!;
 const key = (pk: string, sk: string) => `${pk}|${sk}`;
-export type Write = { pk: string; sk: string; entity: RecordEntity; expected?: number };
+export type Write = { pk: string; sk: string; entity: RecordEntity; expected?: number; expiresAt?: number };
 // Check read dependencies in the same transaction without rewriting them.
 // An omitted expected version requires that the record still does not exist.
 export type ReadCheck = { pk: string; sk: string; expected?: number } | { pk: string; sk: 'LOCK'; owner: string };
@@ -31,6 +31,13 @@ export async function list<T>(pk: string, prefix: string): Promise<T[]> {
   } while (cursor);
   return output;
 }
+// Time-prefixed keys let the delivery panel read a bounded recent window.
+export async function listRecent<T>(pk: string, prefix: string, limit: number): Promise<T[]> {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new AppError(400, 'Invalid recent-record limit.');
+  if (demo) return [...memory.values()].filter(record => record.pk === pk && record.sk.startsWith(prefix)).sort((a, b) => b.sk.localeCompare(a.sk)).slice(0, limit).map(record => structuredClone(record.entity));
+  const result = await client.send(new QueryCommand({ TableName: table(), KeyConditionExpression: 'pk = :pk AND begins_with(sk, :prefix)', ExpressionAttributeValues: { ':pk': pk, ':prefix': prefix }, ScanIndexForward: false, Limit: limit, ConsistentRead: true }));
+  return (result.Items ?? []).map(record => record.entity);
+}
 export async function writeAll(writes: Write[], release?: { pk: string; owner: string }, checks: ReadCheck[] = []) {
   if (demo) {
     if (release && memory.get(key(release.pk, 'LOCK'))?.owner !== release.owner) throw new AppError(409, 'Promotion lock changed. Refresh and retry.');
@@ -47,7 +54,7 @@ export async function writeAll(writes: Write[], release?: { pk: string; owner: s
   try {
     await client.send(new TransactWriteCommand({ TransactItems: [
       ...checks.map(check => ({ ConditionCheck: readCondition(check) })),
-      ...writes.map(w => ({ Put: { TableName: table(), Item: { pk: w.pk, sk: w.sk, entity: w.entity }, ConditionExpression: w.expected === undefined ? 'attribute_not_exists(pk)' : '#entity.#version = :version', ...(w.expected === undefined ? {} : { ExpressionAttributeNames: { '#entity': 'entity', '#version': 'version' }, ExpressionAttributeValues: { ':version': w.expected } }) } })),
+      ...writes.map(w => ({ Put: { TableName: table(), Item: { pk: w.pk, sk: w.sk, entity: w.entity, ...(w.expiresAt === undefined ? {} : { expiresAt: w.expiresAt }) }, ConditionExpression: w.expected === undefined ? 'attribute_not_exists(pk)' : '#entity.#version = :version', ...(w.expected === undefined ? {} : { ExpressionAttributeNames: { '#entity': 'entity', '#version': 'version' }, ExpressionAttributeValues: { ':version': w.expected } }) } })),
       ...(release ? [{ Delete: { TableName: table(), Key: { pk: release.pk, sk: 'LOCK' }, ConditionExpression: '#owner = :owner', ExpressionAttributeNames: { '#owner': 'owner' }, ExpressionAttributeValues: { ':owner': release.owner } } }] : [])
     ] }));
   } catch (e: any) { if (e.name === 'TransactionCanceledException') throw new AppError(409, 'Data changed or another operation is in progress. Refresh and retry.'); throw e; }

@@ -82,9 +82,12 @@ As administrator, choose **+ New pipeline**. Enter the disposable `owner/reposit
 then choose **Find App installation** to fill the installation ID (or enter it manually). If the App is not installed or the repository is not selected, choose **Need to install or configure repository access?** to open the configured App’s installation page. Review access and any organization approval in GitHub, then return and retry lookup.
 Add your verified member email and ordered stages, for example
 `integration → uat → main`. The final `main` branch already exists from step 2.
+Choose **Check repository and stages** to verify read access and squash-only settings
+and see which branches would be kept or created. The check makes no changes.
+Resolve any setup errors, then choose **Create pipeline** to recheck GitHub and save.
 Saving creates missing stage branches in GitHub and records the pipeline in AWS;
 it preserves existing branches and their protections. Configure reviews and the
-required CI check on all newly created stage branches before promoting.
+required CI check on all newly created stage branches before promoting. Use **Pipeline details → Check GitHub integration** to inspect the configured requirements for each stage. If your repository uses code-owner approvals or required workflows, check the target branch’s CODEOWNERS coverage and the applicable GitHub rulesets before the first promotion. If the stage requires conversation resolution, check the pull request in GitHub for unresolved conversations before promoting.
 
 **Manage members** opens after creation. Verify membership and repository access;
 these are separate. Return to **Pipeline board**. The checklist now records this
@@ -113,7 +116,10 @@ git push
 ```
 
 This push changes the remote repository. In GitHub App **Advanced → Recent deliveries**,
-verify the signed push delivery returned 200. Confirm a development PR opens into
+verify the signed push delivery returned **202** in a live installation. This confirms
+queue acceptance only. Open **Pipeline details → Check GitHub integration → Durable
+webhook deliveries** and confirm the processing receipt reaches **processed**.
+Confirm a development PR opens into
 `integration`. Use **View Pull Request** on the card to inspect it. The checklist
 records a development PR once its number is saved. A PR discovered through
 reconciliation can also satisfy this observation; the checklist does not prove

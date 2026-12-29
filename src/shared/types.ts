@@ -7,6 +7,8 @@ export type Pipeline = {
   id: string; name: string; repository: string; installationId: number; stages: Stage[];
   members: string[]; memberGithubLogins?: Record<string, string>; releaseManagers?: string[]; active: boolean; version: number; createdAt: string;
 };
+export type RepositorySetup = Pick<Pipeline, 'repository' | 'installationId' | 'stages'>;
+export type RepositorySetupPreview = { simulated: boolean; branches: { branch: string; sourceBranch: string | null }[] };
 export type WorkItem = {
   id: string; pipelineId: string; key: string; title: string; type: 'feature' | 'bug' | 'task';
   ownerId: string; ownerEmail: string; branch: string; branchUrl?: string;
@@ -40,13 +42,24 @@ export type WebhookObservation = {
   receiptId: string; event: 'push' | 'pull_request' | 'delete'; receivedAt: string;
   outcome: 'processing' | 'processed' | 'failed'; finishedAt?: string; version: number;
 };
+export type QueuedWebhook = {
+  pipelineId: string; deliveryId: string; event: WebhookObservation['event']; receivedAt: string;
+  repository: string; installationId: number; payloadHash: string;
+  push?: { branch: string; deleted: boolean; before?: string; forced?: boolean };
+};
+export type WebhookDeliverySummary = {
+  deliveryId: string; event: WebhookObservation['event']; receivedAt: string; updatedAt: string;
+  status: 'queued' | 'processing' | 'processed' | 'failed' | 'skipped'; attempts: number; version: number;
+};
+export type WebhookDeliveryRecord = WebhookDeliverySummary & { envelope: QueuedWebhook; expiresAt: number };
+export type WebhookDeliveryHistory = { simulated: boolean; deliveries: WebhookDeliverySummary[] };
 export type IntegrationHealth = {
   simulated: boolean; checkedAt: string;
   checks: { id: string; title: string; status: 'passed' | 'failed' | 'warning' | 'unknown'; detail: string }[];
   webhook: Pick<WebhookObservation, 'event' | 'receivedAt' | 'outcome' | 'finishedAt'> | null;
   reconciliation: { checkedAt: string | null; unacknowledgedAlerts: number };
 };
-export type RecordEntity = WebhookObservation | GithubState | RegisteredUser | Organization | Pipeline | WorkItem | Promotion | ConflictRequest | Activity;
+export type RecordEntity = WebhookDeliveryRecord | WebhookObservation | GithubState | RegisteredUser | Organization | Pipeline | WorkItem | Promotion | ConflictRequest | Activity;
 export type Board = { pipeline: Pipeline; items: WorkItem[]; promotions: Promotion[]; requests: ConflictRequest[]; activity: Activity[]; github?: GithubState };
 export type PromotionReadiness = {
   prNumber: number; prUrl: string; headSha: string; checkedAt: string; simulated: boolean;

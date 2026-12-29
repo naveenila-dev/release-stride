@@ -69,7 +69,7 @@ Merge the workflow and deployment files into each branch before relying on deplo
 
 ## First deployment and credentials
 
-After setup, a merge/push to each branch starts its deployment; staging and production wait for approval in Actions → Review deployments. Each deploy builds the application, deploys its stack, saves `dist/outputs/<environment>.json`, and updates only that environment's configuration `appUrl`. Deployment logs print its CloudFront URL and OAuth callback URLs.
+After setup, a merge/push to each branch starts its deployment; staging and production wait for approval in Actions → Review deployments. Each deploy builds the API, webhook processor, Git worker and frontend together, deploys its stack, saves `dist/outputs/<environment>.json`, and updates only that environment's configuration `appUrl`. Deployment logs print its CloudFront URL and OAuth callback URLs.
 
 Complete the provider setup in [the product installation guide](aws-deployment.md#5-configure-google--google-workspace-sign-in) separately for each environment, using its secret name and callback URLs. Use separate GitHub OAuth Apps and GitHub Apps/webhook registrations per environment to isolate access and deliveries. Do not copy production sessions or database contents into lower environments.
 
@@ -116,3 +116,7 @@ npx cdk destroy ReleaseStride-qa -c environment=qa
 ```
 
 The table, web bucket, and configuration secret are retained. Deployment access/toolkit stacks and retained OIDC provider have separate lifecycles; inventory resources before cleanup. Four environments incur separate AWS usage and storage costs.
+
+## Durable webhook rollout
+
+Each named installation has separate encrypted source/dead-letter FIFO queues, a processor, retained delivery receipts, and backlog/dead-letter alarms. Deploy the full stack and all bundles together; an API-only upload cannot provision the queue or processor. Keep GitHub App installations and webhook endpoints separate across environments. Integration health reports missing runtime queue configuration and distinguishes HTTP 202 acceptance from completed processing. Alarm actions and live timeout/redrive rehearsal remain operator work; see [durable webhook rollout and recovery](aws-deployment.md#durable-webhook-processing-and-recovery). Queue retention, rollback and cleanup requirements apply to each environment independently.

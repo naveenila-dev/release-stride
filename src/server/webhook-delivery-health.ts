@@ -27,6 +27,7 @@ export function webhookDeliveryHealth(data: unknown, installationId: number, rep
   const code = latest[0].status_code;
   const at = new Date(latestTime).toISOString();
   if (code === null) return finish('unknown', `The latest matching attempt at ${at} has no HTTP result yet. Refresh and inspect its delivery status.`);
+  if (code === 202) return finish('passed', `The latest matching attempt at ${at} received HTTP 202. This confirms queue acceptance only and does not prove signature verification or app processing; check Durable webhook deliveries and Signed webhook processing separately. This does not establish that every event arrived.`);
   if (code >= 200 && code < 300) return finish('passed', `The latest matching attempt at ${at} received HTTP ${code}. HTTP acceptance does not prove signature verification or app processing; compare Signed webhook processing separately. This does not establish that every event arrived.`);
   if (code >= 300 && code < 400) return finish('warning', `The latest matching attempt at ${at} received HTTP ${code}, a redirect. Verify the exact deployed webhook callback and inspect the response; a redirect does not establish app processing.`);
   if (code === 0) return finish('failed', `The latest matching attempt at ${at} has no HTTP response. Check endpoint availability, DNS and TLS in Recent deliveries, repair the cause, then redeliver manually.`);
