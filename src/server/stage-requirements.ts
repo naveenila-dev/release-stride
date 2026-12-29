@@ -1,7 +1,7 @@
 import type { IntegrationHealth, Pipeline } from '../shared/types.js';
 import { installation, repoArgs } from './github.js';
 
-type ClassicEvidence = { reviews: number | null; checks: boolean | null; codeOwners: boolean | null; staleReviews: boolean | null; lastPush: boolean | null };
+type ClassicEvidence = { reviews: number | null; checks: boolean | null; codeOwners: boolean | null; staleReviews: boolean | null; lastPush: boolean | null; conversationResolution: boolean | null };
 type RuleEvidence = ClassicEvidence & { workflows: boolean | null };
 type Check = IntegrationHealth['checks'][number];
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -21,6 +21,7 @@ function classicEvidence(data: unknown): ClassicEvidence | undefined {
   if (!object(data) || typeof data.url !== 'string') return undefined;
   const reviews = data.required_pull_request_reviews;
   const checks = data.required_status_checks;
+  const conversationResolution = data.required_conversation_resolution;
   const contexts = object(checks) && Array.isArray(checks.contexts) ? checks.contexts : null;
   const named = object(checks) ? namedChecks(checks.checks) : null;
   let requiredChecks: boolean | null = null;
@@ -38,7 +39,8 @@ function classicEvidence(data: unknown): ClassicEvidence | undefined {
     checks: requiredChecks,
     codeOwners: reviews == null ? false : object(reviews) ? flag(reviews.require_code_owner_reviews) : null,
     staleReviews: reviews == null ? false : object(reviews) ? flag(reviews.dismiss_stale_reviews) : null,
-    lastPush: reviews == null ? false : object(reviews) ? flag(reviews.require_last_push_approval) : null
+    lastPush: reviews == null ? false : object(reviews) ? flag(reviews.require_last_push_approval) : null,
+    conversationResolution: object(conversationResolution) ? flag(conversationResolution.enabled) : null
   };
 }
 
@@ -55,6 +57,7 @@ function ruleEvidence(data: unknown, link: unknown): RuleEvidence | undefined {
   let reviews: number | null = complete ? 0 : null, checks: boolean | null = complete ? false : null;
   let codeOwners: boolean | null = checks, workflows: boolean | null = checks;
   let staleReviews: boolean | null = checks, lastPush: boolean | null = checks;
+  let conversationResolution: boolean | null = checks;
   for (const rule of data) {
     if (!object(rule) || !nonempty(rule.type)) {
       if (!reviews) reviews = null;
@@ -63,6 +66,7 @@ function ruleEvidence(data: unknown, link: unknown): RuleEvidence | undefined {
       workflows = combineFlags(workflows, null);
       staleReviews = combineFlags(staleReviews, null);
       lastPush = combineFlags(lastPush, null);
+      conversationResolution = combineFlags(conversationResolution, null);
       continue;
     }
     const parameters = object(rule.parameters) ? rule.parameters : undefined;
@@ -73,6 +77,7 @@ function ruleEvidence(data: unknown, link: unknown): RuleEvidence | undefined {
       codeOwners = combineFlags(codeOwners, flag(parameters?.require_code_owner_review));
       staleReviews = combineFlags(staleReviews, flag(parameters?.dismiss_stale_reviews_on_push));
       lastPush = combineFlags(lastPush, flag(parameters?.require_last_push_approval));
+      conversationResolution = combineFlags(conversationResolution, flag(parameters?.required_review_thread_resolution));
     }
     if (rule.type === 'required_status_checks') {
       checks = combineFlags(checks, namedChecks(parameters?.required_status_checks));
@@ -81,7 +86,7 @@ function ruleEvidence(data: unknown, link: unknown): RuleEvidence | undefined {
       workflows = combineFlags(workflows, workflowEntries(parameters?.workflows));
     }
   }
-  return { reviews, checks, codeOwners, workflows, staleReviews, lastPush };
+  return { reviews, checks, codeOwners, workflows, staleReviews, lastPush, conversationResolution };
 }
 
 export function requirementChecks(index: number, classic?: ClassicEvidence, rules?: RuleEvidence): Check[] {
@@ -110,6 +115,9 @@ export function requirementChecks(index: number, classic?: ClassicEvidence, rule
     row('last-push', 'latest-push approval', combineFlags(classic?.lastPush ?? null, rules?.lastPush ?? null),
       `Approval of the most recent reviewable push by someone other than its pusher is required by ${source(classic?.lastPush === true)}. This does not mean every previous approval is dismissed or that the current PR is approved.`,
       'No latest-push approval requirement observed in classic protection or active branch rules. Ask a repository administrator to review whether the latest reviewable push should need another person’s approval. Stale-review dismissal is a separate setting.'),
+    row('conversation-resolution', 'required conversation resolution', combineFlags(classic?.conversationResolution ?? null, rules?.conversationResolution ?? null),
+      `Code review conversations must be resolved before merging under ${source(classic?.conversationResolution === true)}. Check the pull request in GitHub for unresolved conversations.`,
+      'No conversation resolution requirement observed in classic protection or active branch rules. Ask a repository administrator to review whether unresolved conversations should block merging.'),
     row('workflows', 'required workflows', rules?.workflows ?? null,
       'Required workflows observed in active branch rules. Review the applicable rulesets and workflow results in GitHub before promoting.',
       'No required workflows observed in active branch rules. Review the required status checks result for checks enforced separately.',

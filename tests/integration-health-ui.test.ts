@@ -46,8 +46,8 @@ it('renders and exports observed, missing and unknown requirements with their pr
 
 it('renders and exports review freshness evidence with separate meanings and recovery guidance', () => {
   const checks = requirementChecks(0,
-    { reviews: 0, checks: false, codeOwners: false, staleReviews: true, lastPush: false },
-    { reviews: 0, checks: false, codeOwners: false, staleReviews: false, lastPush: false, workflows: false });
+    { reviews: 0, checks: false, codeOwners: false, staleReviews: true, lastPush: false, conversationResolution: true },
+    { reviews: 0, checks: false, codeOwners: false, staleReviews: false, lastPush: false, conversationResolution: false, workflows: false });
   const snapshot = { ...data, checks: [...checks, ...requirementChecks(1)] };
   const html = renderToStaticMarkup(React.createElement(IntegrationHealthSnapshot, { data: snapshot }));
   for (const text of ['Stage 1 stale-review dismissal', 'Stage 1 latest-push approval', 'does not establish a positive required approval count', 'No latest-push approval requirement', 'Stage 2 stale-review dismissal', 'Stage 2 latest-push approval', 'Requirement inspection is incomplete', 'someone other than the pusher', 'do not prove the current PR is approved']) expect(html).toContain(text);
@@ -56,4 +56,8 @@ it('renders and exports review freshness evidence with separate meanings and rec
   expect(report.checks.find(row => row.id === 'branch-stale-reviews-1')?.status).toBe('passed');
   expect(report.checks.find(row => row.id === 'branch-last-push-1')?.status).toBe('warning');
   expect(report.checks.find(row => row.id === 'branch-last-push-2')?.status).toBe('unknown');
+  expect(html).toContain('Stage 1 required conversation resolution');
+  expect(html).toContain('Check the pull request in GitHub for unresolved conversations.');
+  expect(report.checks.find(row => row.id === 'branch-conversation-resolution-1')?.status).toBe('passed');
+  expect(report.checks.find(row => row.id === 'branch-conversation-resolution-2')?.status).toBe('unknown');
 });

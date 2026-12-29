@@ -397,11 +397,13 @@ it('skips requirements for unverified repository or stage identities', async () 
   expect(mocks.protection).not.toHaveBeenCalled();
   expect(mocks.rules).not.toHaveBeenCalled();
   expect(check(data, 'branch-reviews-1').status).toBe('unknown');
+  expect(check(data, 'branch-conversation-resolution-1').status).toBe('unknown');
   mocks.branch.mockResolvedValueOnce({ data: { name: 'private-redirect', protected: true } });
   data = await read();
   expect(mocks.protection).toHaveBeenCalledTimes(1);
   expect(mocks.rules).toHaveBeenCalledTimes(1);
   expect(check(data, 'branch-checks-1').status).toBe('unknown');
+  expect(check(data, 'branch-conversation-resolution-1').status).toBe('unknown');
   expect(check(data, 'branch-checks-2').status).toBe('passed');
 });
 
@@ -440,7 +442,7 @@ it('bounds requirement reads to two calls per stage at the maximum pipeline size
   const data = await integrationHealth({ ...pipeline, stages });
   expect(mocks.protection).toHaveBeenCalledTimes(8);
   expect(mocks.rules).toHaveBeenCalledTimes(8);
-  expect(data.checks.filter(row => /^branch-(reviews|checks|code-owners|workflows|stale-reviews|last-push)-/.test(row.id))).toHaveLength(48);
+  expect(data.checks.filter(row => /^branch-(reviews|checks|code-owners|workflows|stale-reviews|last-push|conversation-resolution)-/.test(row.id))).toHaveLength(56);
 });
 
 it('reports workflows independently of classic reads and retains positive evidence on partial pages', async () => {
@@ -573,5 +575,56 @@ it('keeps simultaneous freshness inspections and subsequent refreshes independen
     expect(check(previous, `branch-${kind}-1`).status).toBe('passed');
     expect(check(second, `branch-${kind}-1`).status).toBe('warning');
     expect(check(await read(), `branch-${kind}-1`).status).toBe('warning');
+  }
+});
+
+it('reports conversation resolution by stage through the redacted API', async () => {
+  mocks.protection.mockImplementation(async ({ branch }) => ({ data: { url: 'private-url', required_conversation_resolution: { enabled: branch === 'private-dev' } } }));
+  mocks.rules.mockImplementation(async ({ branch }) => ({ data: branch === 'private-main' ? [{ type: 'pull_request', ruleset_source: 'private-ruleset', parameters: { required_review_thread_resolution: true } }] : [] }));
+  const response = await api(new Request(`http://localhost:5173/api/pipelines/${pipeline.id}/integration-health`));
+  expect(response.status).toBe(200);
+  const data = await response.json();
+  expect(check(data, 'branch-conversation-resolution-1')).toMatchObject({ status: 'passed', detail: expect.stringContaining('classic branch protection') });
+  expect(check(data, 'branch-conversation-resolution-2')).toMatchObject({ status: 'passed', detail: expect.stringContaining('active branch rules') });
+  expect(JSON.stringify(data)).not.toContain('private-');
+});
+
+it.each([undefined, null, false, {}, { enabled: 'false' }])('keeps conversation resolution unknown with incomplete classic evidence (%j)', async required_conversation_resolution => {
+  mocks.protection.mockResolvedValue({ data: { url: 'private-url', required_conversation_resolution } });
+  expect(check(await read(), 'branch-conversation-resolution-1').status).toBe('unknown');
+});
+
+it.each([403, 404, 429, 500])('keeps conversation resolution unknown on denied or failed reads (%s)', async status => {
+  mocks.protection.mockRejectedValue({ status, message: 'private-protection-error' });
+  mocks.rules.mockRejectedValue({ status, message: 'private-rules-error' });
+  const data = await read();
+  expect(check(data, 'branch-conversation-resolution-1')).toMatchObject({ status: 'unknown', detail: expect.stringContaining('retry') });
+  expect(JSON.stringify(data)).not.toContain('private-');
+});
+
+it('requires complete evidence for a warning while preserving positive rules on partial pages', async () => {
+  mocks.protection.mockResolvedValue({ data: { url: 'private-url', required_conversation_resolution: { enabled: false } } });
+  const result = async () => check(await read(), 'branch-conversation-resolution-1').status;
+  expect(await result()).toBe('warning');
+  mocks.rules.mockResolvedValue({ data: [{ type: 'pull_request', parameters: { required_review_thread_resolution: 'false' } }] });
+  expect(await result()).toBe('unknown');
+  const disabled = { type: 'pull_request', parameters: { required_review_thread_resolution: false } };
+  mocks.rules.mockResolvedValue({ data: [disabled], headers: { link: '<private-next>; rel="next"' } });
+  expect(await result()).toBe('unknown');
+  mocks.rules.mockResolvedValue({ data: [disabled, null, { type: 'pull_request', parameters: { required_review_thread_resolution: true } }], headers: { link: '<private-next>; rel="next"' } });
+  expect(await result()).toBe('passed');
+});
+
+it('keeps conversation resolution snapshots independent across concurrent refreshes', async () => {
+  let finish!: (value: unknown) => void;
+  mocks.rules.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  mocks.protection.mockResolvedValue({ data: { url: 'private-url', required_conversation_resolution: { enabled: false } } });
+  const first = read();
+  await vi.waitFor(() => expect(mocks.rules).toHaveBeenCalledTimes(2));
+  const second = await read();
+  finish({ data: [{ type: 'pull_request', parameters: { required_review_thread_resolution: true } }] });
+  for (const [snapshot, expected] of [[await first, 'passed'], [second, 'warning'], [await read(), 'warning']] as const) {
+    expect(check(snapshot, 'branch-conversation-resolution-1').status).toBe(expected);
+    expect(check(snapshot, 'branch-conversation-resolution-2').status).toBe('warning');
   }
 });
