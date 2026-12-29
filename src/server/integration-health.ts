@@ -2,6 +2,7 @@ import type { GithubState, IntegrationHealth, Pipeline, WebhookObservation } fro
 import { config, demo } from './config.js';
 import { installation, repoArgs } from './github.js';
 import { get } from './store.js';
+import { requirementChecks, stageRequirements } from './stage-requirements.js';
 import { deliveryInspectionLimit, webhookDeliveryHealth } from './webhook-delivery-health.js';
 
 const requiredPermissions = [
@@ -20,9 +21,15 @@ export async function integrationHealth(pipeline: Pipeline): Promise<Integration
   const credentials = !!(c.githubAppId && c.githubPrivateKey);
   add('credentials', 'GitHub App credentials', credentials ? 'passed' : 'failed', credentials ? 'App ID and private key are configured. Live access is checked below.' : 'Configure GitHub App ID and private key in Secrets Manager. OAuth sign-in credentials do not grant repository access.');
   add('webhook-secret', 'Webhook secret', c.githubWebhookSecret ? 'passed' : 'failed', c.githubWebhookSecret ? 'A webhook secret is configured. Its presence does not prove GitHub uses the same value.' : 'Set the same webhook secret in GitHub App settings and Secrets Manager.');
+  const queueConfigured = !!process.env.WEBHOOK_QUEUE_URL?.trim();
+  add('webhook-queue', 'Durable queue configuration', queueConfigured ? 'passed' : 'failed', queueConfigured
+    ? 'A webhook queue URL is configured. This does not verify queue access or processor execution. Check Durable webhook deliveries after a signed test push; use the AWS console for backlog and dead-letter recovery.'
+    : 'The runtime has no webhook queue URL. Deploy the CDK stack, API and webhook processor together; for a real local API, set WEBHOOK_QUEUE_URL from the stack output. Live deliveries cannot be queued until this is repaired.');
   if (demo) {
     checks.splice(0);
     add('simulation', 'GitHub access', 'unknown', 'Local demo: installation permissions, repository settings and branches are simulated. No GitHub request was made.');
+    checks.push(...pipeline.stages.flatMap((_, index) => requirementChecks(index).map(check => ({ ...check, detail: 'Local demo: stage requirements are unverified. Inspect requirements and bypass permissions in GitHub for a real installation.' }))));
+    pipeline.stages.forEach((_, index) => add(`branch-protection-${index + 1}`, `Stage ${index + 1} protection`, 'unknown', 'Local demo: stage protection is not inspected. Verify reviews, required checks and bypass permissions in GitHub for a real installation.'));
   } else if (credentials) {
     try {
       const gh = await installation(pipeline);
@@ -93,10 +100,22 @@ export async function integrationHealth(pipeline: Pipeline): Promise<Integration
         add('repository', 'Repository access', [401, 404].includes(Number(statusOf(repoResult.reason))) ? 'failed' : 'unknown', 'Could not read repository settings. Verify repository selection, installation access and permissions; check GitHub availability or rate limits and retry.');
         add('merge-settings', 'Repository merge settings', 'unknown', 'Repository settings could not be inspected. Restore repository access and refresh health.');
       }
+      const verifiedStages: boolean[] = [];
       branches.forEach((result, index) => {
         const missing = result.status === 'rejected' && statusOf(result.reason) === 404 && repoResult.status === 'fulfilled';
         add(`branch-${index + 1}`, `Stage branch ${index + 1}`, result.status === 'fulfilled' ? 'passed' : missing ? 'failed' : 'unknown', result.status === 'fulfilled' ? 'The configured stage branch is readable.' : missing ? 'Stage branch is missing or inaccessible. Match this stage number to the pipeline board and verify it in GitHub; restore the intended branch from a reviewed baseline.' : 'Could not inspect this stage branch. Restore Contents read access, check GitHub availability and retry.');
+        // A branch read can follow a rename/redirect. Do not attribute protection
+        // to the configured stage unless both repository and branch match.
+        const verified = repoResult.status === 'fulfilled' && repoResult.value.data.full_name?.toLowerCase() === pipeline.repository.toLowerCase()
+          && result.status === 'fulfilled' && result.value.data.name === pipeline.stages[index].branch;
+        verifiedStages.push(verified);
+        const protectedBranch = verified && result.status === 'fulfilled' ? result.value.data.protected : undefined;
+        add(`branch-protection-${index + 1}`, `Stage ${index + 1} protection`, protectedBranch === true ? 'passed' : protectedBranch === false ? 'warning' : 'unknown',
+          protectedBranch === true ? 'GitHub reports this stage branch as protected. This does not verify required reviews, required checks or bypass permissions. Inspect branch protection and active rulesets in GitHub; keep the App out of bypass lists.'
+            : protectedBranch === false ? 'GitHub reports this stage branch as unprotected. Ask a repository administrator to configure branch protection or an active ruleset requiring pull requests, reviews and CI checks. Keep the App out of bypass lists, then refresh health.'
+            : 'Stage protection could not be verified for the configured repository and branch. Restore read access, verify stage names and retry. Inspect branch protection and active rulesets in GitHub; do not assume reviews or checks are required.');
       });
+      checks.push(...await stageRequirements(gh, pipeline, verifiedStages));
     } catch {
       add('github-access', 'GitHub access', 'unknown', 'Could not initialize GitHub diagnostics. Verify App credentials and installation access, then retry.');
     }

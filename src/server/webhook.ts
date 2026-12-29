@@ -1,15 +1,14 @@
-import { reconcileGithub } from './reconciliation.js';
-import { observeWebhook, finishWebhook } from './webhook-observation.js';
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { processWebhook } from './webhook-processing.js';
+import { deliveryIdSchema, enqueueWebhooks } from './webhook-queue.js';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
-import { config } from './config.js';
+import { config, demo } from './config.js';
 import { AppError } from './domain.js';
-import { ensureDevelopmentPullRequest } from './github.js';
-import { get, list, save } from './store.js';
-import type { Pipeline, WorkItem, WebhookObservation } from '../shared/types.js';
+import { list } from './store.js';
+import type { Pipeline, QueuedWebhook } from '../shared/types.js';
 
 const pushSchema = z.object({
-  ref: z.string(), deleted: z.boolean(), before: z.string().optional(), forced: z.boolean().optional(),
+  ref: z.string().min(1).max(1024), deleted: z.boolean(), before: z.string().regex(/^[a-f0-9]{40}$/i).optional(), forced: z.boolean().optional(),
   repository: z.object({ full_name: z.string() }),
   installation: z.object({ id: z.number().int().positive() })
 });
@@ -32,26 +31,15 @@ export async function githubWebhook(request: Request): Promise<Response> {
   const branch = push?.ref.slice('refs/heads/'.length);
 
   const pipelines = (await list<Pipeline>('ORG', 'PIPELINE#')).filter(p => p.active && p.installationId === identity.installation.id && p.repository.toLowerCase() === identity.repository.full_name.toLowerCase());
-  for (const pipeline of pipelines) {
-    const receipt = await observeWebhook(pipeline.id, event as WebhookObservation['event']);
-    try {
-      const pk = `P#${pipeline.id}`;
-      const items = push && !push.deleted ? (await list<WorkItem>(pk, 'ITEM#')).filter(i => i.branch === branch && i.stageIndex === 0 && i.status === 'in_progress') : [];
-      for (const item of items) {
-        const prNumber = await ensureDevelopmentPullRequest(pipeline, item);
-        if (!prNumber) continue;
-        // Do not overwrite a concurrent sync or discard with an older work item snapshot.
-        const fresh = await get<WorkItem>(pk, `ITEM#${item.id}`);
-        if (fresh?.status === 'in_progress' && fresh.stageIndex === 0 && fresh.sourcePr !== prNumber) {
-          await save(pk, `ITEM#${item.id}`, { ...fresh, sourcePr: prNumber, version: fresh.version + 1 }, fresh.version);
-        }
-      }
-      await reconcileGithub(pipeline, push ? { branch: branch!, before: push.before, forced: push.forced } : undefined);
-    } catch (error) {
-      await finishWebhook(pipeline.id, receipt, 'failed');
-      throw error;
-    }
-    await finishWebhook(pipeline.id, receipt, 'processed');
+  if (!pipelines.length) return Response.json({ ok: true });
+  if (demo) {
+    for (const pipeline of pipelines) await processWebhook(pipeline, event as QueuedWebhook['event'], push ? { branch: branch!, deleted: push.deleted, before: push.before, forced: push.forced } : undefined);
+    return Response.json({ ok: true });
   }
-  return Response.json({ ok: true });
+  const deliveryId = deliveryIdSchema.parse(request.headers.get('x-github-delivery'));
+  const receivedAt = new Date().toISOString(), payloadHash = createHash('sha256').update(raw).digest('hex');
+  await enqueueWebhooks(pipelines.map(pipeline => ({ pipelineId: pipeline.id, deliveryId, event: event as QueuedWebhook['event'], receivedAt,
+      repository: identity.repository.full_name, installationId: identity.installation.id, payloadHash,
+      ...(push ? { push: { branch: branch!, deleted: push.deleted, before: push.before, forced: push.forced } } : {}) })));
+  return Response.json({ ok: true, queued: true }, { status: 202 });
 }

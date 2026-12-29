@@ -18,6 +18,10 @@ describe('first-run observations', () => {
     expect(JSON.stringify(data)).not.toContain('private-');
     expect(data.callbacks.google).toBe(origin + '/api/auth/callback/google');
     expect(data.manualChecks.join(' ')).toContain('successful signed push delivery');
+    const prStep = data.steps.find(step => step.id === 'development-pr')!;
+    expect(prStep.detail).toContain('returned 202');
+    expect(prStep.detail).toContain('queue acceptance only');
+    expect(prStep.detail).toContain('processed status');
   });
 
   it('requires complete credential pairs and matching origin, and does not claim demo setup is configured', () => {

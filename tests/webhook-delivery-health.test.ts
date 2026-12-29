@@ -16,6 +16,14 @@ it('separates HTTP acceptance from signature verification and successful app pro
   expect(check.detail).toContain('at most 20 recent App-wide');
 });
 
+it('explains asynchronous HTTP 202 acceptance and directs operators to processing receipts', () => {
+  const check = inspect([{ ...row, status_code: 202 }]);
+  expect(check.status).toBe('passed');
+  expect(check.detail).toContain('queue acceptance only');
+  expect(check.detail).toContain('Durable webhook deliveries');
+  expect(check.detail).toContain('Signed webhook processing separately');
+});
+
 it.each([
   [0, 'failed', 'DNS and TLS'], [301, 'warning', 'redirect'], [399, 'warning', 'redirect'],
   [401, 'failed', 'secrets match'], [403, 'failed', 'access restrictions'],

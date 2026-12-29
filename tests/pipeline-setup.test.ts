@@ -47,6 +47,84 @@ it('saves a verified pipeline after reconciliation without changing existing bra
   expect(mocks.createRef).not.toHaveBeenCalled();
 });
 
+const preflight = (data: unknown = input, origin = 'http://localhost:5173') => api(new Request('http://localhost:5173/api/pipelines/preflight', {
+  method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify(data)
+}));
+
+it('previews the source of each missing branch without saving or returning GitHub response data', async () => {
+  const stages = [{ name: 'Integration', branch: 'integration' }, { name: 'QA', branch: 'qa' }, ...input.stages];
+  mocks.branch.mockImplementation(async ({ branch }) => {
+    if (branch !== 'main' && branch !== 'dev') throw { status: 404 };
+    return { data: { commit: { sha: 'private-sha' } } };
+  });
+  const { repository, installationId } = input;
+  const response = await preflight({ repository, installationId, stages });
+  expect(response.status).toBe(200);
+  expect(response.headers.get('cache-control')).toBe('no-store');
+  expect(await response.json()).toEqual({ simulated: false, branches: [
+    { branch: 'integration', sourceBranch: 'qa' }, { branch: 'qa', sourceBranch: 'dev' },
+    { branch: 'dev', sourceBranch: null }, { branch: 'main', sourceBranch: null }
+  ] });
+  expect(mocks.createRef).not.toHaveBeenCalled();
+  expect(mocks.reconcile).not.toHaveBeenCalled();
+  expect(mocks.save).not.toHaveBeenCalled();
+});
+
+it('rejects unauthorized, cross-origin and invalid preflight requests before reading GitHub', async () => {
+  mocks.role = 'developer';
+  expect((await preflight()).status).toBe(403);
+  mocks.role = 'admin';
+  expect((await preflight(input, 'https://other.example')).status).toBe(403);
+  for (const patch of [{ installationId: 0 }, { repository: 'invalid' }, { stages: [input.stages[0]] },
+    { stages: [input.stages[0], input.stages[0]] }, { stages: [input.stages[0], { name: 'Production', branch: 'main.lock' }] }]) {
+    expect((await preflight({ ...input, ...patch })).status).toBe(400);
+  }
+  expect(mocks.client).not.toHaveBeenCalled();
+  expect(mocks.save).not.toHaveBeenCalled();
+});
+
+it.each([[404, 400, 'existing base branch'], [403, 502, 'approved repository permissions'], [429, 502, 'rate limited']])(
+  'reports a blocked stage plan after a branch read returns %s', async (status, httpStatus, guidance) => {
+    mocks.branch.mockRejectedValue({ status, message: 'private-upstream' });
+    const response = await preflight();
+    expect(response.status).toBe(httpStatus);
+    const data = await response.json();
+    expect(data.error).toContain(guidance);
+    expect(data.error).not.toContain('private-upstream');
+    expect(mocks.createRef).not.toHaveBeenCalled();
+    expect(mocks.save).not.toHaveBeenCalled();
+  }
+);
+
+it('rejects a malformed successful branch response without classifying it as missing', async () => {
+  mocks.branch.mockResolvedValueOnce({ data: { commit: {} } });
+  const response = await preflight();
+  expect(response.status).toBe(502);
+  expect((await response.json()).error).toContain('incomplete response for stage branch');
+  expect(mocks.createRef).not.toHaveBeenCalled();
+  expect(mocks.save).not.toHaveBeenCalled();
+});
+
+it('rereads the repository and preserves a branch created concurrently after a successful plan', async () => {
+  mocks.branch.mockRejectedValueOnce({ status: 404 });
+  const response = await preflight();
+  expect(response.status).toBe(200);
+  expect((await response.json()).branches[0]).toEqual({ branch: 'dev', sourceBranch: 'main' });
+  expect((await create()).status).toBe(201);
+  expect(mocks.repo).toHaveBeenCalledTimes(2);
+  expect(mocks.createRef).not.toHaveBeenCalled();
+});
+
+it('blocks creation if settings change after preflight', async () => {
+  expect((await preflight()).status).toBe(200);
+  mocks.repo.mockResolvedValue({ data: { full_name: input.repository, allow_squash_merge: true, allow_merge_commit: true, allow_rebase_merge: false } });
+  const response = await create();
+  expect(response.status).toBe(400);
+  expect((await response.json()).error).toContain('allow only squash merging');
+  expect(mocks.createRef).not.toHaveBeenCalled();
+  expect(mocks.save).not.toHaveBeenCalled();
+});
+
 const lookup = (repository = input.repository, origin = 'http://localhost:5173') => api(new Request('http://localhost:5173/api/github/installation', { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify({ repository }) }));
 
 it('finds the configured App installation without saving state or creating branches', async () => {

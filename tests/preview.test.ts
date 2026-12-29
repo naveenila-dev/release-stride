@@ -81,6 +81,13 @@ it('strips inherited live configuration, Lambda flags, runtime injections and cr
   expect(health.simulated).toBe(true);
   expect(JSON.stringify(health)).not.toContain('private-key');
   expect(await (await call(app, '/api/github/installation', cookie, { repository: 'acme/example' })).json()).toMatchObject({ simulated: true });
+  const before = await (await call(app, '/api/pipelines', cookie)).json();
+  const setup = await call(app, '/api/pipelines/preflight', cookie, {
+    repository: 'acme/example', installationId: 1, stages: [{ name: 'QA', branch: 'qa' }, { name: 'Production', branch: 'main' }]
+  });
+  expect(setup.status).toBe(200);
+  expect(await setup.json()).toEqual({ simulated: true, branches: [{ branch: 'qa', sourceBranch: 'main' }, { branch: 'main', sourceBranch: null }] });
+  expect(await (await call(app, '/api/pipelines', cookie)).json()).toEqual(before);
 });
 
 it('expires state and rejects stale mutations rather than applying them to new fixtures', async () => {

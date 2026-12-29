@@ -109,3 +109,12 @@ it('keeps App installation guidance simulated and restricted to administrators',
   expect(await response.json()).toEqual({ simulated: true, installationUrl: null });
   expect((await call('/github/app-installation', undefined, 'developer')).status).toBe(403);
 });
+
+it('labels webhook delivery history as simulated and never sends a real retry', async () => {
+  const response = await call('/pipelines/demo/webhook-deliveries');
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ simulated: true, deliveries: [] });
+  const path = '/pipelines/demo/webhook-deliveries/11111111-2222-4333-8444-555555555555/retry';
+  expect((await call(path, { version: 1 })).status).toBe(409);
+  expect((await call('/pipelines/demo/webhook-deliveries', undefined, 'developer')).status).toBe(403);
+});
