@@ -91,6 +91,22 @@ export function requiredPromotionSelection(
         );
       }
     }
+    const activeJobs = board.promotions.filter(
+      (job) =>
+        job.targetIndex === targetIndex &&
+        job.status !== 'completed' &&
+        job.error !== 'Canceled by administrator.' &&
+        job.itemIds.some((id) => ids.has(id)),
+    );
+    if (
+      activeJobs.length &&
+      (activeJobs.length !== 1 ||
+        activeJobs[0].itemIds.length !== ids.size ||
+        activeJobs[0].itemIds.some((id) => !ids.has(id)))
+    )
+      throw new Error(
+        'Promote each complete PR group separately. Merge prerequisites first.',
+      );
     return { items: promotionOrder(board.items, [...ids], targetIndex) };
   } catch (error) {
     return {
@@ -148,9 +164,13 @@ export function canPromoteItem(
   if (!pipeline.active || busy) return false;
   const manager =
     user.role === 'admin' || !!pipeline.releaseManagers?.includes(user.email);
+  const targetIndex = item.status === 'in_progress' ? 0 : item.stageIndex + 1;
   const active = board.promotions.find(
     (job) =>
-      job.status !== 'completed' && job.error !== 'Canceled by administrator.',
+      job.targetIndex === targetIndex &&
+      job.itemIds.includes(item.id) &&
+      job.status !== 'completed' &&
+      job.error !== 'Canceled by administrator.',
   );
   if (item.status === 'in_progress')
     return (
