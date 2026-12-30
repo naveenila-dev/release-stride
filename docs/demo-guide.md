@@ -45,7 +45,7 @@ The seeded **Customer platform** pipeline represents `integration → uat → st
 1. Open **Pipeline board** and inspect the cards, owners, branch names, and stages. Explain that each stage represents a Git branch; the Production column records reaching the final Git stage.
 2. As admin, select **WI-101** in Integration and choose **Promote selected**. This prepares its simulated UAT promotion. Open **Promotions** and inspect its `awaiting_merge` state; no real worker or GitHub PR is created.
 3. Choose **Merge & promote** for that promotion. Return to **Pipeline board** and confirm WI-101 is in UAT. Its next-stage promotion is prepared automatically. Existing ready demo cards need this initial prepare step; subsequent promotion merges and advances them.
-4. Follow WI-101 through Staging and Production using **Merge & promote** in **Promotions**. Finish this sequence before demonstrating another item's promotion: only one promotion can be active per pipeline.
+4. Follow WI-101 through Staging and Production using **Merge & promote** in **Promotions**. Independent work can prepare and review PRs into the same destination while another PR awaits review. Only overlapping work item selections are reserved; actual merges are coordinated.
 5. Switch to **View as developer**. Show the difference between owning development work and having release-manager permissions for later stages. Select **View as admin** to return.
 6. Open **Activity history** to see the recorded promotion events. Show **Manage members** and **Pipeline details** if the audience needs setup context.
 
@@ -111,4 +111,4 @@ Use aggregate or anonymized examples in public feedback. Ask before sharing a te
 
 ## Try a work ownership handoff
 
-Reset to the **Conflict assigned to owner** scenario as the demo administrator. On WI-401 choose **More actions → Reassign owner**, select `admin@example.com`, and enter a reason. The card owner and open resolution request move together; Activity history records the handoff. Switch to the developer role to confirm the old assignee no longer has a resolution request, then return to the administrator to submit the simulated resolution. The promotion remains locked until completed or canceled. This demonstration uses local state and performs no GitHub access changes.
+Reset to the **Conflict assigned to owner** scenario as the demo administrator. On WI-401 choose **More actions → Reassign owner**, select `admin@example.com`, and enter a reason. The card owner and open resolution request move together; Activity history records the handoff. Switch to the developer role to confirm the old assignee no longer has a resolution request, then return to the administrator to submit the simulated resolution. Only the promotion’s selected work items remain reserved until completed or canceled. This demonstration uses local state and performs no GitHub access changes.

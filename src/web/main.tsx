@@ -1502,7 +1502,9 @@ function App() {
             <IntegrationHealthPanel pipelineId={selectedPipeline} />
           ) : dialog.type === 'worker-recovery' ? (
             <WorkerRecoveryPanel
+              key={selectedPipeline}
               pipelineId={selectedPipeline}
+              promotions={board?.promotions}
               onRecovered={refresh}
             />
           ) : dialog.type === 'onboarding' ? (
