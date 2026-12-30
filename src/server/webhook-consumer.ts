@@ -8,14 +8,25 @@ export async function handler(event: SQSEvent): Promise<SQSBatchResponse> {
   // a larger batch, so later FIFO messages cannot overtake a retry.
   for (const [index, record] of event.Records.entries()) {
     try {
-      if (!process.env.WEBHOOK_QUEUE_ARN || record.eventSource !== 'aws:sqs' || record.eventSourceARN !== process.env.WEBHOOK_QUEUE_ARN || record.body.length > 8192) throw new Error('Invalid queue source.');
+      if (
+        !process.env.WEBHOOK_QUEUE_ARN ||
+        record.eventSource !== 'aws:sqs' ||
+        record.eventSourceARN !== process.env.WEBHOOK_QUEUE_ARN ||
+        record.body.length > 8192
+      )
+        throw new Error('Invalid queue source.');
       const envelope = queuedWebhookSchema.parse(JSON.parse(record.body));
-      if (record.attributes.MessageGroupId !== envelope.pipelineId) throw new Error('Invalid message group.');
+      if (record.attributes.MessageGroupId !== envelope.pipelineId)
+        throw new Error('Invalid message group.');
       await consumeWebhook(envelope);
     } catch {
       // Never log event bodies, repository names, signatures or provider errors.
       console.error('Webhook delivery attempt failed; queue retry retained.');
-      failures.push(...event.Records.slice(index).map(record => ({ itemIdentifier: record.messageId })));
+      failures.push(
+        ...event.Records.slice(index).map((record) => ({
+          itemIdentifier: record.messageId,
+        })),
+      );
       break;
     }
   }
