@@ -27,6 +27,8 @@ import {
   lockOwner,
   save,
   unlock,
+  promotionClaims,
+  writeAll,
 } from '../src/server/store.js';
 const origin = 'http://localhost:5173',
   pk = 'P#demo';
@@ -372,8 +374,11 @@ it.each(['membership', 'account', 'item', 'request', 'job', 'lock'] as const)(
         );
       }
       if (change === 'lock') {
-        await unlock(pk, 'demo-conflict');
-        await lock(pk, 'replacement');
+        const claims = promotionClaims(pk, await job());
+        await writeAll([], undefined, [], { release: claims });
+        await writeAll([], undefined, [], {
+          acquire: claims.map((claim) => ({ ...claim, owner: 'replacement' })),
+        });
       }
     });
     expect((await transfer()).status).toBe(409);

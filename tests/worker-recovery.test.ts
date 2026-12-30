@@ -22,6 +22,8 @@ vi.mock('../src/server/store.js', async (importOriginal) => ({
   get: mocks.get,
   list: mocks.list,
   lockOwner: mocks.owner,
+  promotionOwner: mocks.owner,
+  migratePromotionLocks: vi.fn(),
   save: mocks.save,
   writeAll: mocks.writeAll,
   unlock: mocks.unlock,
@@ -279,7 +281,13 @@ describe('worker recovery API actions', () => {
           }),
         }),
       ]),
-      { pk: 'P#pipeline', owner: 'job' },
+      undefined,
+      [],
+      {
+        release: [
+          { pk: 'P#pipeline', sk: 'CLAIM#item', owner: 'job', scope: 1 },
+        ],
+      },
     );
     expect(mocks.unlock).not.toHaveBeenCalled();
   });

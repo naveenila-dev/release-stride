@@ -9,7 +9,7 @@ import {
 import { deliveryIdSchema } from './webhook-queue.js';
 import { integrationHealth } from './integration-health.js';
 import { deploymentTracking, demoDeploymentTracking } from './deployments.js';
-import { queuePromotion, recordPromotion } from './promotions.js';
+import { queuePromotion, mergePromotion } from './promotions.js';
 import { advanceItems } from './advance.js';
 import { updateUserAccess, userAccessSchema } from './user-access.js';
 import {
@@ -56,7 +56,9 @@ import {
   get,
   list,
   lock,
-  lockOwner,
+  promotionOwner,
+  promotionClaims,
+  migratePromotionLocks,
   nextWorkItemNumber,
   save,
   unlock,
@@ -409,7 +411,12 @@ async function handle(request: Request): Promise<Response> {
   }
   if (tail === '/worker-recovery' && method === 'GET') {
     requireReleaseManager(user, pipeline);
-    return json(await workerRecovery(pipeline));
+    return json(
+      await workerRecovery(
+        pipeline,
+        new URL(request.url).searchParams.get('promotionId') ?? undefined,
+      ),
+    );
   }
   const readinessMatch = tail.match(
     /^\/(items|promotions)\/([^/]+)\/readiness$/,
@@ -747,7 +754,7 @@ async function handle(request: Request): Promise<Response> {
       })
       .parse(await body(request));
     const owner = randomUUID();
-    await lock(pk, owner);
+    await lock(pk, owner, 0);
     try {
       const fresh = await must<Pipeline>('ORG', `PIPELINE#${pipeline.id}`);
       requireActive(fresh);
@@ -786,7 +793,7 @@ async function handle(request: Request): Promise<Response> {
       );
       return json({ ok: true });
     } finally {
-      await unlock(pk, owner);
+      await unlock(pk, owner, 0);
     }
   }
   const discardMatch = tail.match(/^\/items\/([^/]+)\/discard$/);
@@ -828,7 +835,7 @@ async function handle(request: Request): Promise<Response> {
   const itemMatch = tail.match(/^\/items\/([^/]+)\/sync$/);
   if (itemMatch && method === 'POST') {
     const owner = randomUUID();
-    await lock(pk, owner);
+    await lock(pk, owner, 0);
     try {
       requireActive(await must<Pipeline>('ORG', `PIPELINE#${pipeline.id}`));
       const item = await must<WorkItem>(pk, `ITEM#${itemMatch[1]}`);
@@ -877,7 +884,7 @@ async function handle(request: Request): Promise<Response> {
       );
       return json({ ok: true });
     } finally {
-      await unlock(pk, owner);
+      await unlock(pk, owner, 0);
     }
   }
   if (tail === '/advance' && method === 'POST') {
@@ -911,6 +918,7 @@ async function handle(request: Request): Promise<Response> {
     /^\/promotions\/([^/]+)\/(complete|request-conflict|submit-resolution|cancel|reconcile)$/,
   );
   if (promotionMatch && method === 'POST') {
+    await migratePromotionLocks(pk);
     const job = await must<Promotion>(pk, `PROMO#${promotionMatch[1]}`),
       action = promotionMatch[2];
     const items = await Promise.all(
@@ -1022,22 +1030,7 @@ async function handle(request: Request): Promise<Response> {
       return json({ ok: true });
     }
     if (action === 'complete') {
-      if (job.status !== 'awaiting_merge' || !job.prNumber)
-        throw new AppError(409, 'This promotion is not awaiting a merged PR.');
-      orderPromotion(
-        await list<WorkItem>(pk, 'ITEM#'),
-        job.itemIds,
-        job.targetIndex,
-      );
-      const sha = demo
-        ? 'c'.repeat(40)
-        : await mergePullRequest(
-            pipeline,
-            job.prNumber,
-            pipeline.stages[job.targetIndex].branch,
-            job.branch,
-          );
-      await recordPromotion(pipeline, job, sha, user.email);
+      await mergePromotion(pipeline, job.id, user.email);
       return json({ ok: true });
     }
 
@@ -1052,7 +1045,7 @@ async function handle(request: Request): Promise<Response> {
           409,
           'Build ID unavailable. Find the build by PIPELINE_ID/PROMOTION_ID in CodeBuild. See the recovery instructions before releasing the lock.',
         );
-      if ((await lockOwner(pk)) !== job.id)
+      if ((await promotionOwner(pk, job)) !== job.id)
         throw new AppError(409, 'Promotion lock changed. Refresh and retry.');
       const state = await stoppedWorker(job);
       const status = state.state;
@@ -1080,7 +1073,7 @@ async function handle(request: Request): Promise<Response> {
           409,
           'Wait for the worker to finish or reconcile it first.',
         );
-      if ((await lockOwner(pk)) !== job.id)
+      if ((await promotionOwner(pk, job)) !== job.id)
         throw new AppError(409, 'Promotion lock changed. Refresh and retry.');
       await stoppedWorker(job);
       if (!demo) {
@@ -1149,7 +1142,9 @@ async function handle(request: Request): Promise<Response> {
             expected: r.version,
           })),
         ],
-        { pk, owner: job.id },
+        undefined,
+        [],
+        { release: promotionClaims(pk, job) },
       );
       await activity(pipeline.id, user.email, 'Canceled promotion.');
       return json({ ok: true });

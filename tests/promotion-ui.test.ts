@@ -88,6 +88,7 @@ describe('work item checkbox and promotion eligibility', () => {
   it('allows selection of the active PR group, while blocking unrelated or unfinished work', () => {
     const active = {
       itemIds: [item.id, 'companion'],
+      targetIndex: 1,
       status: 'awaiting_merge',
     } as Promotion;
     const pending = { ...board, promotions: [active] };
@@ -101,8 +102,8 @@ describe('work item checkbox and promotion eligibility', () => {
         { ...item, id: 'other', status: 'ready' },
         false,
       ),
-    ).toBe(false);
-    expect(canPromoteItem(pending, user, item, false)).toBe(false);
+    ).toBe(true);
+    expect(canPromoteItem(pending, user, item, false)).toBe(true);
     for (const status of ['queued', 'running', 'conflict', 'failed'] as const) {
       expect(
         canPromoteItem(
@@ -265,4 +266,49 @@ describe('visible promotion groups', () => {
       ),
     ).toBe(false);
   });
+});
+
+it('allows independent stages for every pending promotion state and selects the correct target among multiple PRs', () => {
+  const development = { ...item, id: 'development' };
+  const ready = {
+    ...item,
+    id: 'uat-item',
+    stageIndex: 0,
+    status: 'ready',
+  } as WorkItem;
+  for (const status of [
+    'queued',
+    'running',
+    'awaiting_merge',
+    'conflict',
+    'failed',
+  ] as const) {
+    const production = {
+      id: 'production',
+      itemIds: ['different-item'],
+      targetIndex: 2,
+      status,
+    } as Promotion;
+    const pending = {
+      ...board,
+      items: [development, ready],
+      promotions: [production],
+    };
+    expect(canPromoteItem(pending, user, development, false)).toBe(true);
+    expect(canPromoteItem(pending, manager, ready, false)).toBe(true);
+    const sameTarget = {
+      ...production,
+      id: 'uat',
+      targetIndex: 1,
+      itemIds: [ready.id],
+    };
+    const multiple = { ...pending, promotions: [production, sameTarget] };
+    expect(canPromoteItem(multiple, manager, ready, false)).toBe(
+      status === 'awaiting_merge',
+    );
+    expect(canPromoteItem(multiple, user, development, false)).toBe(true);
+    expect(
+      canPromoteItem(multiple, manager, { ...ready, id: 'unselected' }, false),
+    ).toBe(true);
+  }
 });

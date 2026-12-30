@@ -36,7 +36,7 @@ it('shows the lock owner, app progress, worker phase and logs while explaining u
     'Applying selected commits',
     'IN_PROGRESS',
     'BUILD',
-    'Unconfirmed; lock must be retained',
+    'Unconfirmed; reservations must be retained',
     'Open CloudWatch build logs',
     'not a heartbeat',
     'requires your AWS console access',

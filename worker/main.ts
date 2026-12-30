@@ -155,10 +155,10 @@ async function run() {
       status: 'failed',
       progress: 'Worker failed',
       error:
-        'Git worker failed. Inspect repository settings and CodeBuild status, then cancel this promotion to release its lock.',
+        'Git worker failed. Inspect repository settings and CodeBuild status, then cancel this promotion to release its work item reservations.',
     });
     throw new Error(
-      'Promotion worker failed; pipeline lock retained for administrator review.',
+      'Promotion worker failed; work item reservations retained for administrator review.',
     );
   } finally {
     await rm(directory, { recursive: true, force: true });

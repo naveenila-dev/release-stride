@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   get: vi.fn(),
   getCommit: vi.fn(),
   merge: vi.fn(),
+  updateBranch: vi.fn(),
   getCollaboratorPermissionLevel: vi.fn(),
   addCollaborator: vi.fn(),
   getBranch: vi.fn(),
@@ -27,11 +28,19 @@ vi.mock('@octokit/rest', () => ({
     pulls = {
       get: mocks.get,
       merge: mocks.merge,
+      updateBranch: mocks.updateBranch,
       list: mocks.list,
       update: mocks.update,
       create: mocks.create,
     };
   },
+}));
+vi.mock('../src/server/merge-lock.js', () => ({
+  withMergeLock: async (
+    _repo: string,
+    _branch: string,
+    operation: () => Promise<unknown>,
+  ) => operation(),
 }));
 import {
   findRepositoryInstallation,
@@ -535,6 +544,10 @@ describe('merge on promotion', () => {
       data: { ...pr, merged: true, merge_commit_sha: merged },
     });
     mocks.merge.mockResolvedValue({ data: { merged: true } });
+    mocks.getBranch.mockResolvedValue({
+      data: { commit: { sha: 'c'.repeat(40) } },
+    });
+    mocks.updateBranch.mockResolvedValue({ status: 202 });
     mocks.getCommit.mockResolvedValue({ data: { parents: [{ sha: head }] } });
     mocks.compareCommitsWithBasehead.mockResolvedValue({
       data: { status: 'ahead' },
@@ -769,4 +782,102 @@ it('explains missing App credentials before attempting installation discovery', 
     status: 503,
     message: expect.stringContaining('Secrets Manager'),
   });
+});
+
+it('updates a stale PR against the latest target and waits for new checks instead of merging', async () => {
+  const head = 'a'.repeat(40),
+    target = 'b'.repeat(40);
+  mocks.get.mockResolvedValue({
+    data: {
+      merged: false,
+      state: 'open',
+      draft: false,
+      base: { ref: 'integration', repo: { full_name: 'owner/repo' } },
+      head: {
+        ref: 'work/000123',
+        sha: head,
+        repo: { full_name: 'owner/repo' },
+      },
+    },
+  });
+  mocks.getBranch.mockResolvedValue({ data: { commit: { sha: target } } });
+  mocks.compareCommitsWithBasehead.mockResolvedValue({
+    data: { status: 'diverged' },
+  });
+  mocks.updateBranch.mockResolvedValue({ status: 202 });
+  await expect(
+    mergePullRequest(pipeline, 27, 'integration', 'work/000123'),
+  ).rejects.toMatchObject({
+    status: 409,
+    message: expect.stringContaining('Wait for fresh checks'),
+  });
+  expect(mocks.updateBranch).toHaveBeenCalledExactlyOnceWith({
+    owner: 'owner',
+    repo: 'repo',
+    pull_number: 27,
+    expected_head_sha: head,
+  });
+  expect(mocks.merge).not.toHaveBeenCalled();
+});
+
+it.each([403, 409, 422])(
+  'retains a stale promotion for manual conflict resolution when updating is blocked (%s)',
+  async (status) => {
+    mocks.get.mockResolvedValue({
+      data: {
+        merged: false,
+        state: 'open',
+        draft: false,
+        base: { ref: 'integration', repo: { full_name: 'owner/repo' } },
+        head: {
+          ref: 'work/000123',
+          sha: 'a'.repeat(40),
+          repo: { full_name: 'owner/repo' },
+        },
+      },
+    });
+    mocks.getBranch.mockResolvedValue({
+      data: { commit: { sha: 'b'.repeat(40) } },
+    });
+    mocks.compareCommitsWithBasehead.mockResolvedValue({
+      data: { status: 'diverged' },
+    });
+    mocks.updateBranch.mockRejectedValue({ status });
+    await expect(
+      mergePullRequest(pipeline, 27, 'integration', 'work/000123'),
+    ).rejects.toMatchObject({
+      status: 409,
+      message: expect.stringContaining('Resolve conflicts'),
+    });
+    expect(mocks.merge).not.toHaveBeenCalled();
+  },
+);
+
+it('refuses a merge if the target advances during live validation', async () => {
+  mocks.get.mockResolvedValue({
+    data: {
+      merged: false,
+      state: 'open',
+      draft: false,
+      base: { ref: 'integration', repo: { full_name: 'owner/repo' } },
+      head: {
+        ref: 'work/000123',
+        sha: 'a'.repeat(40),
+        repo: { full_name: 'owner/repo' },
+      },
+    },
+  });
+  mocks.getBranch
+    .mockResolvedValueOnce({ data: { commit: { sha: 'b'.repeat(40) } } })
+    .mockResolvedValueOnce({ data: { commit: { sha: 'c'.repeat(40) } } });
+  mocks.compareCommitsWithBasehead.mockResolvedValue({
+    data: { status: 'ahead' },
+  });
+  await expect(
+    mergePullRequest(pipeline, 27, 'integration', 'work/000123'),
+  ).rejects.toMatchObject({
+    status: 409,
+    message: expect.stringContaining('target branch changed'),
+  });
+  expect(mocks.merge).not.toHaveBeenCalled();
 });
