@@ -46,6 +46,8 @@ The [architecture guide](docs/architecture.md) explains the data model and promo
 
 ## Verify the change
 
+Run `npm run format` to apply Prettier before committing. Installing dependencies with `npm ci` or `npm install` enables the Git pre-commit hook, which runs `npm run format:check` and blocks commits until formatting passes. The same formatting check runs first in `npm run check` and in CI. Commit the formatting changes alongside your code changes.
+
 Run the same credential-free checks used for every pull request:
 
 ```bash

@@ -1,0 +1,7 @@
+# Dependencies, generated output, and local configuration are also excluded by .gitignore.
+
+# npm maintains lockfile formatting.
+package-lock.json
+
+# Keep documentation formatting under manual control.
+**/*.md

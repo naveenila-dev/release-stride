@@ -1,37 +1,130 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Pipeline, WorkItem } from '../src/shared/types.js';
-const mocks = vi.hoisted(() => ({ config: vi.fn(), listCollaborators: vi.fn(), getByUsername: vi.fn(), get: vi.fn(), getCommit: vi.fn(), merge: vi.fn(), getCollaboratorPermissionLevel: vi.fn(), addCollaborator: vi.fn(), getBranch: vi.fn(), paginate: vi.fn(), list: vi.fn(), update: vi.fn(), createRef: vi.fn(), create: vi.fn(), compareCommitsWithBasehead: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  config: vi.fn(),
+  listCollaborators: vi.fn(),
+  getByUsername: vi.fn(),
+  get: vi.fn(),
+  getCommit: vi.fn(),
+  merge: vi.fn(),
+  getCollaboratorPermissionLevel: vi.fn(),
+  addCollaborator: vi.fn(),
+  getBranch: vi.fn(),
+  paginate: vi.fn(),
+  list: vi.fn(),
+  update: vi.fn(),
+  createRef: vi.fn(),
+  create: vi.fn(),
+  compareCommitsWithBasehead: vi.fn(),
+}));
 vi.mock('../src/server/config.js', () => ({ config: mocks.config }));
-vi.mock('@octokit/rest', () => ({ Octokit: class { users = { getByUsername: mocks.getByUsername }; repos = mocks; git = { createRef: mocks.createRef }; paginate = mocks.paginate; pulls = { get: mocks.get, merge: mocks.merge, list: mocks.list, update: mocks.update, create: mocks.create }; } }));
-import { findRepositoryInstallation, listRepositoryCollaborators, lookupGithubMember, ensureRepositoryCollaborator, closeDevelopmentPullRequests, prepareRepository, ensureDevelopmentPullRequest, mergePullRequest } from '../src/server/github.js';
-const pipeline: Pipeline = { id: 'test', name: 'Test', repository: 'owner/repo', installationId: 1, stages: [{ name: 'Integration', branch: 'integration' }, { name: 'Production', branch: 'main' }], members: ['developer@example.com'], active: true, version: 1, createdAt: '' };
+vi.mock('@octokit/rest', () => ({
+  Octokit: class {
+    users = { getByUsername: mocks.getByUsername };
+    repos = mocks;
+    git = { createRef: mocks.createRef };
+    paginate = mocks.paginate;
+    pulls = {
+      get: mocks.get,
+      merge: mocks.merge,
+      list: mocks.list,
+      update: mocks.update,
+      create: mocks.create,
+    };
+  },
+}));
+import {
+  findRepositoryInstallation,
+  listRepositoryCollaborators,
+  lookupGithubMember,
+  ensureRepositoryCollaborator,
+  closeDevelopmentPullRequests,
+  prepareRepository,
+  ensureDevelopmentPullRequest,
+  mergePullRequest,
+} from '../src/server/github.js';
+const pipeline: Pipeline = {
+  id: 'test',
+  name: 'Test',
+  repository: 'owner/repo',
+  installationId: 1,
+  stages: [
+    { name: 'Integration', branch: 'integration' },
+    { name: 'Production', branch: 'main' },
+  ],
+  members: ['developer@example.com'],
+  active: true,
+  version: 1,
+  createdAt: '',
+};
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.config.mockResolvedValue({ githubAppId: 'test-app', githubPrivateKey: 'test-key' });
-  mocks.get.mockResolvedValue({ data: { full_name: 'owner/repo', archived: false, allow_squash_merge: true, allow_merge_commit: false, allow_rebase_merge: false } });
+  mocks.config.mockResolvedValue({
+    githubAppId: 'test-app',
+    githubPrivateKey: 'test-key',
+  });
+  mocks.get.mockResolvedValue({
+    data: {
+      full_name: 'owner/repo',
+      archived: false,
+      allow_squash_merge: true,
+      allow_merge_commit: false,
+      allow_rebase_merge: false,
+    },
+  });
 });
 describe('GitHub member lookup', () => {
   it('returns public email and the canonical username', async () => {
-    mocks.getByUsername.mockResolvedValue({ data: { login: 'octocat', name: 'Octocat', type: 'User', email: 'octocat@example.com' } });
-    await expect(lookupGithubMember(pipeline, 'Octocat')).resolves.toEqual({ email: 'octocat@example.com', githubLogin: 'octocat', name: 'Octocat' });
+    mocks.getByUsername.mockResolvedValue({
+      data: {
+        login: 'octocat',
+        name: 'Octocat',
+        type: 'User',
+        email: 'octocat@example.com',
+      },
+    });
+    await expect(lookupGithubMember(pipeline, 'Octocat')).resolves.toEqual({
+      email: 'octocat@example.com',
+      githubLogin: 'octocat',
+      name: 'Octocat',
+    });
     expect(mocks.addCollaborator).not.toHaveBeenCalled();
   });
   it('does not invent an email when the profile email is private', async () => {
-    mocks.getByUsername.mockResolvedValue({ data: { login: 'octocat', type: 'User', email: null, name: null } });
-    await expect(lookupGithubMember(pipeline, 'octocat')).resolves.toEqual({ email: '', githubLogin: 'octocat', name: 'octocat' });
+    mocks.getByUsername.mockResolvedValue({
+      data: { login: 'octocat', type: 'User', email: null, name: null },
+    });
+    await expect(lookupGithubMember(pipeline, 'octocat')).resolves.toEqual({
+      email: '',
+      githubLogin: 'octocat',
+      name: 'octocat',
+    });
   });
-  it.each(['Organization', 'Bot'])('rejects a %s account', async type => {
+  it.each(['Organization', 'Bot'])('rejects a %s account', async (type) => {
     mocks.getByUsername.mockResolvedValue({ data: { type } });
-    await expect(lookupGithubMember(pipeline, 'octocat')).rejects.toMatchObject({ status: 400 });
+    await expect(lookupGithubMember(pipeline, 'octocat')).rejects.toMatchObject(
+      { status: 400 },
+    );
   });
-  it.each([[404, 404], [403, 502], [500, 502]])('handles GitHub errors: %s', async (status, expected) => {
+  it.each([
+    [404, 404],
+    [403, 502],
+    [500, 502],
+  ])('handles GitHub errors: %s', async (status, expected) => {
     mocks.getByUsername.mockRejectedValue({ status });
-    await expect(lookupGithubMember(pipeline, 'octocat')).rejects.toMatchObject({ status: expected });
+    await expect(lookupGithubMember(pipeline, 'octocat')).rejects.toMatchObject(
+      { status: expected },
+    );
   });
 });
 describe('repository stage preparation', () => {
   const sha = (letter: string) => letter.repeat(40);
-  const stages = [{ name: 'Integration', branch: 'integration' }, { name: 'UAT', branch: 'uat' }, { name: 'Staging', branch: 'staging' }, { name: 'Production', branch: 'main' }];
+  const stages = [
+    { name: 'Integration', branch: 'integration' },
+    { name: 'UAT', branch: 'uat' },
+    { name: 'Staging', branch: 'staging' },
+    { name: 'Production', branch: 'main' },
+  ];
   function repository(heads: Record<string, string>) {
     mocks.getBranch.mockImplementation(async ({ branch }) => {
       if (!heads[branch]) throw { status: 404 };
@@ -48,25 +141,46 @@ describe('repository stage preparation', () => {
     [403, 502, 'rate limits'],
     [429, 502, 'Check GitHub availability'],
     [503, 502, 'Check GitHub availability'],
-    [undefined, 502, 'Check GitHub availability']
-  ])('explains repository read failure %s without exposing upstream details or creating branches', async (status, expected, guidance) => {
-    mocks.get.mockRejectedValue({ status, message: 'private-token', response: { data: 'private-payload' } });
-    const error = await prepareRepository(pipeline).catch(error => error);
-    expect(error).toMatchObject({ status: expected, message: expect.stringContaining(guidance!) });
-    expect(error.message).toContain('No stage branches were created');
-    expect(error.message).not.toContain('private-');
-    expect(mocks.getBranch).not.toHaveBeenCalled();
-    expect(mocks.createRef).not.toHaveBeenCalled();
-  });
+    [undefined, 502, 'Check GitHub availability'],
+  ])(
+    'explains repository read failure %s without exposing upstream details or creating branches',
+    async (status, expected, guidance) => {
+      mocks.get.mockRejectedValue({
+        status,
+        message: 'private-token',
+        response: { data: 'private-payload' },
+      });
+      const error = await prepareRepository(pipeline).catch((error) => error);
+      expect(error).toMatchObject({
+        status: expected,
+        message: expect.stringContaining(guidance!),
+      });
+      expect(error.message).toContain('No stage branches were created');
+      expect(error.message).not.toContain('private-');
+      expect(mocks.getBranch).not.toHaveBeenCalled();
+      expect(mocks.createRef).not.toHaveBeenCalled();
+    },
+  );
   it('explains missing repository App credentials before contacting GitHub', async () => {
-    mocks.config.mockResolvedValue({ githubClientId: 'oauth', githubClientSecret: 'private-oauth' });
-    await expect(prepareRepository(pipeline)).rejects.toMatchObject({ status: 503, message: expect.stringContaining('Secrets Manager') });
+    mocks.config.mockResolvedValue({
+      githubClientId: 'oauth',
+      githubClientSecret: 'private-oauth',
+    });
+    await expect(prepareRepository(pipeline)).rejects.toMatchObject({
+      status: 503,
+      message: expect.stringContaining('Secrets Manager'),
+    });
     expect(mocks.get).not.toHaveBeenCalled();
     expect(mocks.createRef).not.toHaveBeenCalled();
   });
   it('redacts initialization failures and provides credential recovery', async () => {
     mocks.config.mockRejectedValue(new Error('private-secret'));
-    await expect(prepareRepository(pipeline)).rejects.toMatchObject({ status: 503, message: expect.stringContaining('OAuth sign-in credentials are separate') });
+    await expect(prepareRepository(pipeline)).rejects.toMatchObject({
+      status: 503,
+      message: expect.stringContaining(
+        'OAuth sign-in credentials are separate',
+      ),
+    });
     expect(mocks.get).not.toHaveBeenCalled();
     expect(mocks.createRef).not.toHaveBeenCalled();
   });
@@ -76,42 +190,88 @@ describe('repository stage preparation', () => {
     { disabled: true },
     { allow_merge_commit: undefined },
     { allow_rebase_merge: undefined },
-    { allow_squash_merge: undefined }
-  ])('stops before branch reads for unverifiable or incompatible repository settings %j', async patch => {
-    mocks.get.mockResolvedValue({ data: { full_name: 'owner/repo', allow_squash_merge: true, allow_merge_commit: false, allow_rebase_merge: false, ...patch } });
-    await expect(prepareRepository(pipeline)).rejects.toThrow();
-    expect(mocks.getBranch).not.toHaveBeenCalled();
-    expect(mocks.createRef).not.toHaveBeenCalled();
-  });
+    { allow_squash_merge: undefined },
+  ])(
+    'stops before branch reads for unverifiable or incompatible repository settings %j',
+    async (patch) => {
+      mocks.get.mockResolvedValue({
+        data: {
+          full_name: 'owner/repo',
+          allow_squash_merge: true,
+          allow_merge_commit: false,
+          allow_rebase_merge: false,
+          ...patch,
+        },
+      });
+      await expect(prepareRepository(pipeline)).rejects.toThrow();
+      expect(mocks.getBranch).not.toHaveBeenCalled();
+      expect(mocks.createRef).not.toHaveBeenCalled();
+    },
+  );
   it('accepts a case-only repository name difference', async () => {
-    mocks.get.mockResolvedValue({ data: { full_name: 'OWNER/Repo', allow_squash_merge: true, allow_merge_commit: false, allow_rebase_merge: false } });
+    mocks.get.mockResolvedValue({
+      data: {
+        full_name: 'OWNER/Repo',
+        allow_squash_merge: true,
+        allow_merge_commit: false,
+        allow_rebase_merge: false,
+      },
+    });
     repository({ integration: sha('b'), main: sha('a') });
     await expect(prepareRepository(pipeline)).resolves.toEqual([]);
   });
-  it.each([401, 403, 429, 500])('explains stage read failure %s and never treats it as a missing branch', async status => {
-    mocks.getBranch.mockImplementation(async ({ branch }) => {
-      if (branch === 'main') throw { status, message: 'private-secret' };
-      throw { status: 404 };
-    });
-    const error = await prepareRepository(pipeline).catch(error => error);
-    expect(error.message).toContain('Could not read stage branch "main"');
-    expect(error.message).not.toContain('private-secret');
-    expect(mocks.createRef).not.toHaveBeenCalled();
-  });
+  it.each([401, 403, 429, 500])(
+    'explains stage read failure %s and never treats it as a missing branch',
+    async (status) => {
+      mocks.getBranch.mockImplementation(async ({ branch }) => {
+        if (branch === 'main') throw { status, message: 'private-secret' };
+        throw { status: 404 };
+      });
+      const error = await prepareRepository(pipeline).catch((error) => error);
+      expect(error.message).toContain('Could not read stage branch "main"');
+      expect(error.message).not.toContain('private-secret');
+      expect(mocks.createRef).not.toHaveBeenCalled();
+    },
+  );
   it('creates missing stages backward, using the immediately next stage', async () => {
     repository({ main: sha('a') });
-    await expect(prepareRepository({ ...pipeline, stages })).resolves.toEqual(['staging', 'uat', 'integration']);
-    expect(mocks.createRef.mock.calls.map(([args]) => args)).toEqual(['staging', 'uat', 'integration'].map(branch => ({ owner: 'owner', repo: 'repo', ref: `refs/heads/${branch}`, sha: sha('a') })));
+    await expect(prepareRepository({ ...pipeline, stages })).resolves.toEqual([
+      'staging',
+      'uat',
+      'integration',
+    ]);
+    expect(mocks.createRef.mock.calls.map(([args]) => args)).toEqual(
+      ['staging', 'uat', 'integration'].map((branch) => ({
+        owner: 'owner',
+        repo: 'repo',
+        ref: `refs/heads/${branch}`,
+        sha: sha('a'),
+      })),
+    );
   });
   it('preserves existing stage heads and uses each immediate neighbor as the base', async () => {
     repository({ main: sha('a'), uat: sha('b') });
-    await expect(prepareRepository({ ...pipeline, stages })).resolves.toEqual(['staging', 'integration']);
-    expect(mocks.createRef).toHaveBeenNthCalledWith(1, expect.objectContaining({ ref: 'refs/heads/staging', sha: sha('a') }));
-    expect(mocks.createRef).toHaveBeenNthCalledWith(2, expect.objectContaining({ ref: 'refs/heads/integration', sha: sha('b') }));
+    await expect(prepareRepository({ ...pipeline, stages })).resolves.toEqual([
+      'staging',
+      'integration',
+    ]);
+    expect(mocks.createRef).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ ref: 'refs/heads/staging', sha: sha('a') }),
+    );
+    expect(mocks.createRef).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ ref: 'refs/heads/integration', sha: sha('b') }),
+    );
   });
   it('requires the final base branch before creating any branches', async () => {
     repository({ integration: sha('b') });
-    await expect(prepareRepository(pipeline)).rejects.toMatchObject({ status: 400, message: expect.stringContaining('Final stage "Production" needs an existing base branch "main"') });
+    await expect(prepareRepository(pipeline)).rejects.toMatchObject({
+      status: 400,
+      message: expect.stringContaining(
+        'Final stage "Production" needs an existing base branch "main"',
+      ),
+    });
     expect(mocks.createRef).not.toHaveBeenCalled();
   });
   it('leaves already configured branches untouched', async () => {
@@ -122,41 +282,82 @@ describe('repository stage preparation', () => {
   });
   it('does not create branches when reading any stage is forbidden', async () => {
     const denied = { status: 403 };
-    mocks.getBranch.mockImplementation(async ({ branch }) => { if (branch === 'integration') throw denied; return { data: { commit: { sha: sha('a') } } }; });
-    await expect(prepareRepository(pipeline)).rejects.toMatchObject({ status: 502, message: expect.stringContaining('Could not read stage branch') });
+    mocks.getBranch.mockImplementation(async ({ branch }) => {
+      if (branch === 'integration') throw denied;
+      return { data: { commit: { sha: sha('a') } } };
+    });
+    await expect(prepareRepository(pipeline)).rejects.toMatchObject({
+      status: 502,
+      message: expect.stringContaining('Could not read stage branch'),
+    });
     expect(mocks.createRef).not.toHaveBeenCalled();
   });
   it('reuses a concurrently created branch and its actual head', async () => {
     repository({ main: sha('a') });
     mocks.createRef.mockImplementationOnce(async () => {
-      mocks.getBranch.mockResolvedValue({ data: { commit: { sha: sha('b') } } });
+      mocks.getBranch.mockResolvedValue({
+        data: { commit: { sha: sha('b') } },
+      });
       throw { status: 422 };
     });
-    await expect(prepareRepository({ ...pipeline, stages: [stages[0], stages[2], stages[3]] })).resolves.toEqual(['integration']);
-    expect(mocks.createRef).toHaveBeenNthCalledWith(2, expect.objectContaining({ ref: 'refs/heads/integration', sha: sha('b') }));
+    await expect(
+      prepareRepository({
+        ...pipeline,
+        stages: [stages[0], stages[2], stages[3]],
+      }),
+    ).resolves.toEqual(['integration']);
+    expect(mocks.createRef).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ ref: 'refs/heads/integration', sha: sha('b') }),
+    );
   });
   it('keeps completed branch creation retryable after a partial failure', async () => {
     repository({ main: sha('a') });
-    mocks.createRef.mockImplementationOnce(async ({ ref, sha }) => {
-      mocks.getBranch.mockImplementation(async ({ branch }) => {
-        if (branch === 'main' || branch === 'staging') return { data: { commit: { sha } } };
-        throw { status: 404 };
-      });
-      return { data: { object: { sha } } };
-    }).mockRejectedValueOnce({ status: 403 });
-    await expect(prepareRepository({ ...pipeline, stages })).rejects.toMatchObject({ status: 403, message: expect.stringContaining('Any branches already created are retained') });
+    mocks.createRef
+      .mockImplementationOnce(async ({ ref, sha }) => {
+        mocks.getBranch.mockImplementation(async ({ branch }) => {
+          if (branch === 'main' || branch === 'staging')
+            return { data: { commit: { sha } } };
+          throw { status: 404 };
+        });
+        return { data: { object: { sha } } };
+      })
+      .mockRejectedValueOnce({ status: 403 });
+    await expect(
+      prepareRepository({ ...pipeline, stages }),
+    ).rejects.toMatchObject({
+      status: 403,
+      message: expect.stringContaining(
+        'Any branches already created are retained',
+      ),
+    });
     mocks.createRef.mockClear();
-    await expect(prepareRepository({ ...pipeline, stages })).resolves.toEqual(['uat', 'integration']);
-    expect(mocks.createRef.mock.calls.map(([args]) => args.ref)).toEqual(['refs/heads/uat', 'refs/heads/integration']);
+    await expect(prepareRepository({ ...pipeline, stages })).resolves.toEqual([
+      'uat',
+      'integration',
+    ]);
+    expect(mocks.createRef.mock.calls.map(([args]) => args.ref)).toEqual([
+      'refs/heads/uat',
+      'refs/heads/integration',
+    ]);
   });
   it('reports validation failures when the ref was not concurrently created', async () => {
     repository({ main: sha('a') });
     mocks.createRef.mockRejectedValue({ status: 422 });
-    await expect(prepareRepository(pipeline)).rejects.toMatchObject({ status: 502, message: expect.stringContaining('Could not create stage branch "integration" from "main"') });
+    await expect(prepareRepository(pipeline)).rejects.toMatchObject({
+      status: 502,
+      message: expect.stringContaining(
+        'Could not create stage branch "integration" from "main"',
+      ),
+    });
   });
   it('validates repository merge settings before creating branches', async () => {
-    mocks.get.mockResolvedValue({ data: { full_name: 'owner/repo', archived: true } });
-    await expect(prepareRepository(pipeline)).rejects.toMatchObject({ status: 400 });
+    mocks.get.mockResolvedValue({
+      data: { full_name: 'owner/repo', archived: true },
+    });
+    await expect(prepareRepository(pipeline)).rejects.toMatchObject({
+      status: 400,
+    });
     expect(mocks.getBranch).not.toHaveBeenCalled();
     expect(mocks.createRef).not.toHaveBeenCalled();
   });
@@ -165,15 +366,35 @@ describe('repository stage preparation', () => {
 describe('development pull request discard', () => {
   const item = { branch: 'WI-123', status: 'in_progress' } as WorkItem;
   it('checks every page and refuses merged work before closing anything', async () => {
-    mocks.paginate.mockResolvedValue([{ number: 1, state: 'open' }, { number: 2, merged_at: '2026-12-20' }]);
-    await expect(closeDevelopmentPullRequests(pipeline, item)).rejects.toMatchObject({ status: 409 });
+    mocks.paginate.mockResolvedValue([
+      { number: 1, state: 'open' },
+      { number: 2, merged_at: '2026-12-20' },
+    ]);
+    await expect(
+      closeDevelopmentPullRequests(pipeline, item),
+    ).rejects.toMatchObject({ status: 409 });
     expect(mocks.update).not.toHaveBeenCalled();
-    expect(mocks.paginate).toHaveBeenCalledWith(mocks.list, expect.objectContaining({ head: 'owner:WI-123', base: 'integration', state: 'all' }));
+    expect(mocks.paginate).toHaveBeenCalledWith(
+      mocks.list,
+      expect.objectContaining({
+        head: 'owner:WI-123',
+        base: 'integration',
+        state: 'all',
+      }),
+    );
   });
   it('closes open matching PRs while preserving already closed PRs', async () => {
-    mocks.paginate.mockResolvedValue([{ number: 1, state: 'open' }, { number: 2, state: 'closed' }]);
+    mocks.paginate.mockResolvedValue([
+      { number: 1, state: 'open' },
+      { number: 2, state: 'closed' },
+    ]);
     await closeDevelopmentPullRequests(pipeline, item);
-    expect(mocks.update).toHaveBeenCalledExactlyOnceWith({ owner: 'owner', repo: 'repo', pull_number: 1, state: 'closed' });
+    expect(mocks.update).toHaveBeenCalledExactlyOnceWith({
+      owner: 'owner',
+      repo: 'repo',
+      pull_number: 1,
+      state: 'closed',
+    });
   });
   it('does not close existing PRs when branch creation failed or collided', async () => {
     mocks.paginate.mockResolvedValue([{ number: 1, state: 'open' }]);
@@ -183,85 +404,161 @@ describe('development pull request discard', () => {
 });
 
 describe('automatic development PRs', () => {
-  const item = { branch: 'work/000123', key: 'TASK-1', title: 'Build feature', ownerEmail: 'dev@example.com' } as WorkItem;
+  const item = {
+    branch: 'work/000123',
+    key: 'TASK-1',
+    title: 'Build feature',
+    ownerEmail: 'dev@example.com',
+  } as WorkItem;
   it('opens a PR into the first stage once commits are pushed', async () => {
     mocks.paginate.mockResolvedValue([]);
-    mocks.compareCommitsWithBasehead.mockResolvedValue({ data: { ahead_by: 1 } });
+    mocks.compareCommitsWithBasehead.mockResolvedValue({
+      data: { ahead_by: 1 },
+    });
     mocks.create.mockResolvedValue({ data: { number: 27 } });
     expect(await ensureDevelopmentPullRequest(pipeline, item)).toBe(27);
-    expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ head: item.branch, base: 'integration', title: 'TASK-1: Build feature' }));
+    expect(mocks.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        head: item.branch,
+        base: 'integration',
+        title: 'TASK-1: Build feature',
+      }),
+    );
   });
   it('ignores initial branch creation without new commits', async () => {
     mocks.paginate.mockResolvedValue([]);
-    mocks.compareCommitsWithBasehead.mockResolvedValue({ data: { ahead_by: 0 } });
+    mocks.compareCommitsWithBasehead.mockResolvedValue({
+      data: { ahead_by: 0 },
+    });
     expect(await ensureDevelopmentPullRequest(pipeline, item)).toBeUndefined();
     expect(mocks.create).not.toHaveBeenCalled();
   });
-  it.each(['open', 'closed'])('reuses an existing %s PR on later pushes or redelivery', async state => {
-    mocks.paginate.mockResolvedValue([{ number: 27, state }]);
-    expect(await ensureDevelopmentPullRequest(pipeline, item)).toBe(27);
-    expect(mocks.create).not.toHaveBeenCalled();
-  });
+  it.each(['open', 'closed'])(
+    'reuses an existing %s PR on later pushes or redelivery',
+    async (state) => {
+      mocks.paginate.mockResolvedValue([{ number: 27, state }]);
+      expect(await ensureDevelopmentPullRequest(pipeline, item)).toBe(27);
+      expect(mocks.create).not.toHaveBeenCalled();
+    },
+  );
   it('recovers a concurrent creation without duplicating the PR', async () => {
-    mocks.paginate.mockResolvedValueOnce([]).mockResolvedValueOnce([{ number: 28 }]);
-    mocks.compareCommitsWithBasehead.mockResolvedValue({ data: { ahead_by: 1 } });
+    mocks.paginate
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ number: 28 }]);
+    mocks.compareCommitsWithBasehead.mockResolvedValue({
+      data: { ahead_by: 1 },
+    });
     mocks.create.mockRejectedValue({ status: 422 });
     expect(await ensureDevelopmentPullRequest(pipeline, item)).toBe(28);
   });
   it('reports other creation failures for redelivery', async () => {
     mocks.paginate.mockResolvedValue([]);
-    mocks.compareCommitsWithBasehead.mockResolvedValue({ data: { ahead_by: 1 } });
+    mocks.compareCommitsWithBasehead.mockResolvedValue({
+      data: { ahead_by: 1 },
+    });
     mocks.create.mockRejectedValue({ status: 403 });
-    await expect(ensureDevelopmentPullRequest(pipeline, item)).rejects.toMatchObject({ status: 403 });
+    await expect(
+      ensureDevelopmentPullRequest(pipeline, item),
+    ).rejects.toMatchObject({ status: 403 });
   });
 });
 
 describe('repository collaborator access', () => {
-  it.each(['admin', 'write', 'maintain'])('preserves existing %s access', async permission => {
-    mocks.getCollaboratorPermissionLevel.mockResolvedValue({ data: { permission } });
-    expect(await ensureRepositoryCollaborator(pipeline, 'octocat')).toBe('active');
-    expect(mocks.addCollaborator).not.toHaveBeenCalled();
-  });
+  it.each(['admin', 'write', 'maintain'])(
+    'preserves existing %s access',
+    async (permission) => {
+      mocks.getCollaboratorPermissionLevel.mockResolvedValue({
+        data: { permission },
+      });
+      expect(await ensureRepositoryCollaborator(pipeline, 'octocat')).toBe(
+        'active',
+      );
+      expect(mocks.addCollaborator).not.toHaveBeenCalled();
+    },
+  );
   it('invites a new collaborator with write permission', async () => {
     mocks.getCollaboratorPermissionLevel.mockRejectedValue({ status: 404 });
     mocks.addCollaborator.mockResolvedValue({ status: 201 });
-    expect(await ensureRepositoryCollaborator(pipeline, 'octocat')).toBe('invited');
-    expect(mocks.addCollaborator).toHaveBeenCalledExactlyOnceWith({ owner: 'owner', repo: 'repo', username: 'octocat', permission: 'push' });
+    expect(await ensureRepositoryCollaborator(pipeline, 'octocat')).toBe(
+      'invited',
+    );
+    expect(mocks.addCollaborator).toHaveBeenCalledExactlyOnceWith({
+      owner: 'owner',
+      repo: 'repo',
+      username: 'octocat',
+      permission: 'push',
+    });
   });
   it('upgrades read access and recognizes immediately active access', async () => {
-    mocks.getCollaboratorPermissionLevel.mockResolvedValue({ data: { permission: 'read' } });
+    mocks.getCollaboratorPermissionLevel.mockResolvedValue({
+      data: { permission: 'read' },
+    });
     mocks.addCollaborator.mockResolvedValue({ status: 204 });
-    expect(await ensureRepositoryCollaborator(pipeline, 'octocat')).toBe('active');
+    expect(await ensureRepositoryCollaborator(pipeline, 'octocat')).toBe(
+      'active',
+    );
   });
-  it.each([403, 404, 422])('explains a failed invitation (%s)', async status => {
-    mocks.getCollaboratorPermissionLevel.mockRejectedValue({ status: 404 });
-    mocks.addCollaborator.mockRejectedValue({ status });
-    await expect(ensureRepositoryCollaborator(pipeline, 'octocat')).rejects.toMatchObject({ message: expect.stringContaining('Membership was not saved') });
-  });
+  it.each([403, 404, 422])(
+    'explains a failed invitation (%s)',
+    async (status) => {
+      mocks.getCollaboratorPermissionLevel.mockRejectedValue({ status: 404 });
+      mocks.addCollaborator.mockRejectedValue({ status });
+      await expect(
+        ensureRepositoryCollaborator(pipeline, 'octocat'),
+      ).rejects.toMatchObject({
+        message: expect.stringContaining('Membership was not saved'),
+      });
+    },
+  );
   it('does not grant access if the permissions lookup fails', async () => {
     mocks.getCollaboratorPermissionLevel.mockRejectedValue({ status: 403 });
-    await expect(ensureRepositoryCollaborator(pipeline, 'octocat')).rejects.toMatchObject({ status: 403 });
+    await expect(
+      ensureRepositoryCollaborator(pipeline, 'octocat'),
+    ).rejects.toMatchObject({ status: 403 });
     expect(mocks.addCollaborator).not.toHaveBeenCalled();
   });
 });
 
-
 describe('merge on promotion', () => {
-  const head = 'a'.repeat(40), merged = 'b'.repeat(40);
-  const pr = { merged: false, state: 'open', draft: false, base: { ref: 'integration', repo: { full_name: 'owner/repo' } }, head: { ref: 'work/000123', sha: head, repo: { full_name: 'owner/repo' } }, merge_commit_sha: null as string | null };
+  const head = 'a'.repeat(40),
+    merged = 'b'.repeat(40);
+  const pr = {
+    merged: false,
+    state: 'open',
+    draft: false,
+    base: { ref: 'integration', repo: { full_name: 'owner/repo' } },
+    head: { ref: 'work/000123', sha: head, repo: { full_name: 'owner/repo' } },
+    merge_commit_sha: null as string | null,
+  };
   beforeEach(() => {
-    mocks.get.mockResolvedValueOnce({ data: pr }).mockResolvedValue({ data: { ...pr, merged: true, merge_commit_sha: merged } });
+    mocks.get.mockResolvedValueOnce({ data: pr }).mockResolvedValue({
+      data: { ...pr, merged: true, merge_commit_sha: merged },
+    });
     mocks.merge.mockResolvedValue({ data: { merged: true } });
     mocks.getCommit.mockResolvedValue({ data: { parents: [{ sha: head }] } });
-    mocks.compareCommitsWithBasehead.mockResolvedValue({ data: { status: 'ahead' } });
+    mocks.compareCommitsWithBasehead.mockResolvedValue({
+      data: { status: 'ahead' },
+    });
   });
   it('squash merges an open PR with a head SHA guard before verifying it', async () => {
-    expect(await mergePullRequest(pipeline, 27, 'integration', 'work/000123')).toBe(merged);
-    expect(mocks.merge).toHaveBeenCalledExactlyOnceWith({ owner: 'owner', repo: 'repo', pull_number: 27, merge_method: 'squash', sha: head });
+    expect(
+      await mergePullRequest(pipeline, 27, 'integration', 'work/000123'),
+    ).toBe(merged);
+    expect(mocks.merge).toHaveBeenCalledExactlyOnceWith({
+      owner: 'owner',
+      repo: 'repo',
+      pull_number: 27,
+      merge_method: 'squash',
+      sha: head,
+    });
   });
   it('accepts an already merged PR without merging it twice', async () => {
-    mocks.get.mockReset().mockResolvedValue({ data: { ...pr, merged: true, merge_commit_sha: merged } });
-    expect(await mergePullRequest(pipeline, 27, 'integration', 'work/000123')).toBe(merged);
+    mocks.get.mockReset().mockResolvedValue({
+      data: { ...pr, merged: true, merge_commit_sha: merged },
+    });
+    expect(
+      await mergePullRequest(pipeline, 27, 'integration', 'work/000123'),
+    ).toBe(merged);
     expect(mocks.merge).not.toHaveBeenCalled();
   });
   it.each([
@@ -269,81 +566,207 @@ describe('merge on promotion', () => {
     { head: { ...pr.head, ref: 'unrelated' } },
     { head: { ...pr.head, repo: { full_name: 'fork/repo' } } },
     { base: { ...pr.base, repo: { full_name: 'other/repo' } } },
-    { state: 'closed' }, { draft: true }
-  ])('refuses unrelated, closed or draft PRs before making any changes (%j)', async patch => {
-    mocks.get.mockReset().mockResolvedValue({ data: { ...pr, ...patch } });
-    await expect(mergePullRequest(pipeline, 27, 'integration', 'work/000123')).rejects.toMatchObject({ status: 409 });
-    expect(mocks.merge).not.toHaveBeenCalled();
-  });
-  it.each([403, 405, 409, 422])('explains a blocked merge without marking it complete (%s)', async status => {
-    mocks.merge.mockRejectedValue({ status });
-    await expect(mergePullRequest(pipeline, 27, 'integration', 'work/000123')).rejects.toMatchObject({ status: 409, message: expect.stringContaining('Complete required reviews and checks') });
-    expect(mocks.getCommit).not.toHaveBeenCalled();
-  });
+    { state: 'closed' },
+    { draft: true },
+  ])(
+    'refuses unrelated, closed or draft PRs before making any changes (%j)',
+    async (patch) => {
+      mocks.get.mockReset().mockResolvedValue({ data: { ...pr, ...patch } });
+      await expect(
+        mergePullRequest(pipeline, 27, 'integration', 'work/000123'),
+      ).rejects.toMatchObject({ status: 409 });
+      expect(mocks.merge).not.toHaveBeenCalled();
+    },
+  );
+  it.each([403, 405, 409, 422])(
+    'explains a blocked merge without marking it complete (%s)',
+    async (status) => {
+      mocks.merge.mockRejectedValue({ status });
+      await expect(
+        mergePullRequest(pipeline, 27, 'integration', 'work/000123'),
+      ).rejects.toMatchObject({
+        status: 409,
+        message: expect.stringContaining(
+          'Complete required reviews and checks',
+        ),
+      });
+      expect(mocks.getCommit).not.toHaveBeenCalled();
+    },
+  );
   it('checks the merge response and still requires a squash commit on the target', async () => {
-    mocks.merge.mockResolvedValue({ data: { merged: false, message: 'Checks pending' } });
-    await expect(mergePullRequest(pipeline, 27, 'integration', 'work/000123')).rejects.toThrow('Checks pending');
-    mocks.get.mockReset().mockResolvedValue({ data: { ...pr, merged: true, merge_commit_sha: merged } });
+    mocks.merge.mockResolvedValue({
+      data: { merged: false, message: 'Checks pending' },
+    });
+    await expect(
+      mergePullRequest(pipeline, 27, 'integration', 'work/000123'),
+    ).rejects.toThrow('Checks pending');
+    mocks.get.mockReset().mockResolvedValue({
+      data: { ...pr, merged: true, merge_commit_sha: merged },
+    });
     mocks.getCommit.mockResolvedValue({ data: { parents: [{}, {}] } });
-    await expect(mergePullRequest(pipeline, 27, 'integration', 'work/000123')).rejects.toThrow('not squash merged');
+    await expect(
+      mergePullRequest(pipeline, 27, 'integration', 'work/000123'),
+    ).rejects.toThrow('not squash merged');
   });
 });
 
-
 describe('repository collaborator discovery', () => {
   let installationId = 100;
-  const directoryPipeline = () => ({ ...pipeline, installationId: ++installationId });
+  const directoryPipeline = () => ({
+    ...pipeline,
+    installationId: ++installationId,
+  });
   it('enriches collaborators with profile names and public emails and leaves private emails empty', async () => {
-    mocks.listCollaborators.mockResolvedValue({ data: [{ id: 1, login: 'public-user', type: 'User', role_name: 'admin' }, { id: 2, login: 'private-user', type: 'User', role_name: 'read' }, { id: 3, login: 'robot', type: 'Bot' }] });
-    mocks.getByUsername.mockImplementation(async ({ username }) => ({ data: { login: username, name: username === 'public-user' ? 'Public Person' : null, email: username === 'public-user' ? 'PERSON@Example.com' : null } }));
+    mocks.listCollaborators.mockResolvedValue({
+      data: [
+        { id: 1, login: 'public-user', type: 'User', role_name: 'admin' },
+        { id: 2, login: 'private-user', type: 'User', role_name: 'read' },
+        { id: 3, login: 'robot', type: 'Bot' },
+      ],
+    });
+    mocks.getByUsername.mockImplementation(async ({ username }) => ({
+      data: {
+        login: username,
+        name: username === 'public-user' ? 'Public Person' : null,
+        email: username === 'public-user' ? 'PERSON@Example.com' : null,
+      },
+    }));
     const result = await listRepositoryCollaborators(directoryPipeline(), 1);
-    expect(result).toEqual({ collaborators: [{ id: 1, githubLogin: 'public-user', name: 'Public Person', email: 'person@example.com', repositoryRole: 'admin' }, { id: 2, githubLogin: 'private-user', name: 'private-user', email: '', repositoryRole: 'read' }], nextPage: null });
+    expect(result).toEqual({
+      collaborators: [
+        {
+          id: 1,
+          githubLogin: 'public-user',
+          name: 'Public Person',
+          email: 'person@example.com',
+          repositoryRole: 'admin',
+        },
+        {
+          id: 2,
+          githubLogin: 'private-user',
+          name: 'private-user',
+          email: '',
+          repositoryRole: 'read',
+        },
+      ],
+      nextPage: null,
+    });
     expect(mocks.getByUsername).toHaveBeenCalledTimes(2);
-    expect(mocks.getByUsername).toHaveBeenCalledWith(expect.objectContaining({ headers: { accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2026-03-10' } }));
+    expect(mocks.getByUsername).toHaveBeenCalledWith(
+      expect.objectContaining({
+        headers: {
+          accept: 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2026-03-10',
+        },
+      }),
+    );
     expect(mocks.addCollaborator).not.toHaveBeenCalled();
   });
   it('paginates the original list even when a page includes bots', async () => {
-    mocks.listCollaborators.mockResolvedValue({ data: Array.from({ length: 20 }, (_, id) => ({ id, login: `bot-${id}`, type: 'Bot' })) });
-    expect(await listRepositoryCollaborators(directoryPipeline(), 3)).toEqual({ collaborators: [], nextPage: 4 });
-    expect(mocks.listCollaborators).toHaveBeenCalledWith(expect.objectContaining({ owner: 'owner', repo: 'repo', affiliation: 'all', page: 3, per_page: 20 }));
+    mocks.listCollaborators.mockResolvedValue({
+      data: Array.from({ length: 20 }, (_, id) => ({
+        id,
+        login: `bot-${id}`,
+        type: 'Bot',
+      })),
+    });
+    expect(await listRepositoryCollaborators(directoryPipeline(), 3)).toEqual({
+      collaborators: [],
+      nextPage: 4,
+    });
+    expect(mocks.listCollaborators).toHaveBeenCalledWith(
+      expect.objectContaining({
+        owner: 'owner',
+        repo: 'repo',
+        affiliation: 'all',
+        page: 3,
+        per_page: 20,
+      }),
+    );
     expect(mocks.getByUsername).not.toHaveBeenCalled();
   });
   it('keeps a collaborator visible when the profile request fails', async () => {
-    mocks.listCollaborators.mockResolvedValue({ data: [{ id: 4, login: 'unavailable', type: 'User', role_name: 'write' }] });
+    mocks.listCollaborators.mockResolvedValue({
+      data: [{ id: 4, login: 'unavailable', type: 'User', role_name: 'write' }],
+    });
     mocks.getByUsername.mockRejectedValue({ status: 429 });
-    expect((await listRepositoryCollaborators(directoryPipeline(), 1)).collaborators).toEqual([{ id: 4, githubLogin: 'unavailable', name: 'unavailable', email: '', repositoryRole: 'write', profileUnavailable: true }]);
+    expect(
+      (await listRepositoryCollaborators(directoryPipeline(), 1)).collaborators,
+    ).toEqual([
+      {
+        id: 4,
+        githubLogin: 'unavailable',
+        name: 'unavailable',
+        email: '',
+        repositoryRole: 'write',
+        profileUnavailable: true,
+      },
+    ]);
   });
   it('caches public profiles but checks current repository access on every sync', async () => {
     const repo = directoryPipeline();
-    mocks.listCollaborators.mockResolvedValue({ data: [{ id: 5, login: 'cached-user', type: 'User', role_name: 'write' }] });
-    mocks.getByUsername.mockResolvedValue({ data: { login: 'cached-user', name: 'Cached', email: 'cached@example.com' } });
+    mocks.listCollaborators.mockResolvedValue({
+      data: [{ id: 5, login: 'cached-user', type: 'User', role_name: 'write' }],
+    });
+    mocks.getByUsername.mockResolvedValue({
+      data: {
+        login: 'cached-user',
+        name: 'Cached',
+        email: 'cached@example.com',
+      },
+    });
     await listRepositoryCollaborators(repo, 1);
     mocks.listCollaborators.mockResolvedValue({ data: [] });
-    expect(await listRepositoryCollaborators(repo, 1)).toEqual({ collaborators: [], nextPage: null });
-    mocks.listCollaborators.mockResolvedValue({ data: [{ id: 5, login: 'cached-user', type: 'User', role_name: 'read' }] });
-    expect((await listRepositoryCollaborators(repo, 1)).collaborators[0].repositoryRole).toBe('read');
+    expect(await listRepositoryCollaborators(repo, 1)).toEqual({
+      collaborators: [],
+      nextPage: null,
+    });
+    mocks.listCollaborators.mockResolvedValue({
+      data: [{ id: 5, login: 'cached-user', type: 'User', role_name: 'read' }],
+    });
+    expect(
+      (await listRepositoryCollaborators(repo, 1)).collaborators[0]
+        .repositoryRole,
+    ).toBe('read');
     expect(mocks.getByUsername).toHaveBeenCalledTimes(1);
     expect(mocks.listCollaborators).toHaveBeenCalledTimes(3);
   });
   it('limits concurrent profile requests to five', async () => {
-    const people = Array.from({ length: 12 }, (_, id) => ({ id, login: `concurrent-${id}`, type: 'User' }));
+    const people = Array.from({ length: 12 }, (_, id) => ({
+      id,
+      login: `concurrent-${id}`,
+      type: 'User',
+    }));
     mocks.listCollaborators.mockResolvedValue({ data: people });
-    let active = 0, maximum = 0;
+    let active = 0,
+      maximum = 0;
     mocks.getByUsername.mockImplementation(async ({ username }) => {
-      active++; maximum = Math.max(maximum, active);
-      await new Promise(resolve => setTimeout(resolve, 0));
-      active--; return { data: { login: username, name: null, email: null } };
+      active++;
+      maximum = Math.max(maximum, active);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      active--;
+      return { data: { login: username, name: null, email: null } };
     });
-    expect((await listRepositoryCollaborators(directoryPipeline(), 1)).collaborators).toHaveLength(12);
+    expect(
+      (await listRepositoryCollaborators(directoryPipeline(), 1)).collaborators,
+    ).toHaveLength(12);
     expect(maximum).toBeLessThanOrEqual(5);
   });
   it('reports list failures without representing them as an empty repository', async () => {
     mocks.listCollaborators.mockRejectedValue({ status: 403 });
-    await expect(listRepositoryCollaborators(directoryPipeline(), 1)).rejects.toMatchObject({ status: 502, message: expect.stringContaining('Could not load GitHub collaborators') });
+    await expect(
+      listRepositoryCollaborators(directoryPipeline(), 1),
+    ).rejects.toMatchObject({
+      status: 502,
+      message: expect.stringContaining('Could not load GitHub collaborators'),
+    });
   });
 });
 
 it('explains missing App credentials before attempting installation discovery', async () => {
   mocks.config.mockResolvedValue({ githubAppId: '', githubPrivateKey: '' });
-  await expect(findRepositoryInstallation('owner/repo')).rejects.toMatchObject({ status: 503, message: expect.stringContaining('Secrets Manager') });
+  await expect(findRepositoryInstallation('owner/repo')).rejects.toMatchObject({
+    status: 503,
+    message: expect.stringContaining('Secrets Manager'),
+  });
 });
