@@ -1,6 +1,6 @@
 name: Pilot feedback
 description: Share installation and release experience to help prioritize the roadmap.
-title: "Pilot feedback: "
+title: 'Pilot feedback: '
 body:
   - type: markdown
     attributes:

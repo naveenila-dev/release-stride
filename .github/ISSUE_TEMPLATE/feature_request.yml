@@ -1,6 +1,6 @@
 name: Feature proposal
 description: Explain a release workflow or installation improvement.
-title: "Feature: "
+title: 'Feature: '
 body:
   - type: markdown
     attributes:
