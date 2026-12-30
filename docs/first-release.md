@@ -138,7 +138,7 @@ Open **Promotions**. Review the UAT PR, complete reviews/checks, then as adminis
 or release manager choose **Merge & promote**. Confirm the card reached UAT and
 **Activity history** records the advancement. This records the first stage promotion
 in the checklist. A following stage PR is prepared automatically; repeat the review
-and merge into `main` if desired. Only one promotion can be active per pipeline.
+and merge into `main` if desired. Independent work can prepare and review other PRs into the same destination while this PR awaits review. Only overlapping work item selections are blocked; actual merges are coordinated.
 
 A completed promotion means Git changes reached the branch. Application deployment,
 environment approvals, and deployment success must be verified separately in the

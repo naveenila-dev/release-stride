@@ -8,8 +8,15 @@ import {
 import { demo } from './config.js';
 import { orderPromotion } from './dependencies.js';
 import { ensureDevelopmentPullRequest, mergePullRequest } from './github.js';
-import { queuePromotion, recordPromotion } from './promotions.js';
-import { get, list, lock, save, unlock } from './store.js';
+import { queuePromotion, mergePromotion } from './promotions.js';
+import {
+  get,
+  list,
+  lock,
+  save,
+  unlock,
+  migratePromotionLocks,
+} from './store.js';
 import type { Pipeline, Promotion, User, WorkItem } from '../shared/types.js';
 
 export async function advanceItems(
@@ -19,6 +26,7 @@ export async function advanceItems(
   sourceIndex: number,
 ) {
   const pk = `P#${pipeline.id}`;
+  await migratePromotionLocks(pk);
   if (new Set(itemIds).size !== itemIds.length)
     throw new AppError(400, 'Duplicate work items.');
   const readItems = async () =>
@@ -34,7 +42,7 @@ export async function advanceItems(
   let nextIndex: number;
   if (sourceIndex === -1) {
     const owner = randomUUID();
-    await lock(pk, owner);
+    await lock(pk, owner, 0);
     try {
       const fresh = await get<Pipeline>('ORG', `PIPELINE#${pipeline.id}`);
       if (!fresh) throw new AppError(404, 'Pipeline not found.');
@@ -98,7 +106,7 @@ export async function advanceItems(
         );
       }
     } finally {
-      await unlock(pk, owner);
+      await unlock(pk, owner, 0);
     }
     nextIndex = 1;
   } else {
@@ -107,6 +115,8 @@ export async function advanceItems(
     validateSelection(items, sourceIndex + 1, pipeline);
     const pending = (await list<Promotion>(pk, 'PROMO#')).find(
       (job) =>
+        job.targetIndex === sourceIndex + 1 &&
+        job.itemIds.some((id) => itemIds.includes(id)) &&
         job.status !== 'completed' &&
         job.error !== 'Canceled by administrator.',
     );
@@ -128,20 +138,7 @@ export async function advanceItems(
         409,
         'Wait for the promotion PR or resolve its worker/conflict status before promoting.',
       );
-    orderPromotion(
-      await list<WorkItem>(pk, 'ITEM#'),
-      itemIds,
-      pending.targetIndex,
-    );
-    const sha = demo
-      ? pending.id.padEnd(40, '0').slice(0, 40)
-      : await mergePullRequest(
-          pipeline,
-          pending.prNumber,
-          pipeline.stages[pending.targetIndex].branch,
-          pending.branch,
-        );
-    await recordPromotion(pipeline, pending, sha, user.email);
+    await mergePromotion(pipeline, pending.id, user.email);
     nextIndex = pending.targetIndex + 1;
   }
   // Prepare only selected commits on the next target branch, never merge a whole stage.

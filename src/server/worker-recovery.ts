@@ -5,7 +5,7 @@ import {
 } from '@aws-sdk/client-codebuild';
 import { AppError } from './domain.js';
 import { demo } from './config.js';
-import { get, lockOwner } from './store.js';
+import { get, lockOwner, promotionOwner } from './store.js';
 import type { Pipeline, Promotion, WorkerRecovery } from '../shared/types.js';
 const builds = new CodeBuildClient({});
 const terminalStates = new Set([
@@ -104,20 +104,27 @@ export async function stoppedWorker(job: Promotion) {
 
 export async function workerRecovery(
   pipeline: Pipeline,
+  promotionId?: string,
 ): Promise<WorkerRecovery> {
-  const owner = await lockOwner(`P#${pipeline.id}`);
-  const job = owner
-    ? await get<Promotion>(`P#${pipeline.id}`, `PROMO#${owner}`)
+  const pk = `P#${pipeline.id}`;
+  const selected = promotionId ?? (await lockOwner(pk));
+  const job = selected
+    ? await get<Promotion>(pk, `PROMO#${selected}`)
     : undefined;
+  if (promotionId && !job) throw new AppError(404, 'Promotion not found.');
+  const owner = job ? await promotionOwner(pk, job) : selected;
+  const ownsLock = !!job && owner === job.id;
   const state = job
     ? await worker(job)
     : { state: owner ? 'UNKNOWN' : 'NO_LOCK', terminal: false };
   const canReconcile =
+    ownsLock &&
     !!job &&
     ['queued', 'running'].includes(job.status) &&
     state.terminal &&
     failureStates.has(state.state);
   const canCancel =
+    ownsLock &&
     !!job &&
     ['conflict', 'awaiting_merge', 'failed'].includes(job.status) &&
     job.error !== 'Canceled by administrator.' &&
@@ -125,7 +132,11 @@ export async function workerRecovery(
   const guidance: string[] = [];
   if (!owner)
     guidance.push(
-      'No pipeline lock is held. If an operation still appears unfinished, refresh the board and inspect its history.',
+      'No promotion reservation is held. If an operation still appears unfinished, refresh the board and inspect its history.',
+    );
+  else if (job && !ownsLock)
+    guidance.push(
+      'This promotion no longer owns the work item reservation. Refresh and inspect the current promotion before recovery.',
     );
   else if (!job)
     guidance.push(
@@ -145,7 +156,7 @@ export async function workerRecovery(
     );
   else if (['queued', 'running'].includes(job.status))
     guidance.push(
-      'The worker succeeded without a terminal app state. Inspect logs and use the documented recovery helper to reattach an existing PR or record failure. The lock remains held.',
+      'The worker succeeded without a terminal app state. Inspect logs and use the documented recovery helper to reattach an existing PR or record failure. The work item reservation remains held.',
     );
   else if (canCancel)
     guidance.push(
