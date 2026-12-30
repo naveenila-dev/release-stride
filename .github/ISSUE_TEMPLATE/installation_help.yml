@@ -1,6 +1,6 @@
 name: Installation help
 description: Share where local setup or AWS installation is blocked.
-title: "Installation: "
+title: 'Installation: '
 body:
   - type: markdown
     attributes:
