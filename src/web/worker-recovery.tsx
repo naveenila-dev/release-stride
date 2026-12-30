@@ -1,12 +1,22 @@
 import React, { useEffect, useState } from 'react';
-import type { WorkerRecovery } from '../shared/types';
+import type { Promotion, WorkerRecovery } from '../shared/types';
 export function WorkerRecoveryPanel({
   pipelineId,
+  promotions = [],
   onRecovered,
 }: {
   pipelineId: string;
+  promotions?: Promotion[];
   onRecovered: () => Promise<void>;
 }) {
+  const active = promotions.filter(
+    (job) =>
+      job.status !== 'completed' && job.error !== 'Canceled by administrator.',
+  );
+  const [promotionId, setPromotionId] = useState('');
+  const selectedId = active.some((job) => job.id === promotionId)
+    ? promotionId
+    : (active[0]?.id ?? '');
   const [data, setData] = useState<WorkerRecovery | null>(null),
     [error, setError] = useState('');
   const [loading, setLoading] = useState(true),
@@ -17,10 +27,16 @@ export function WorkerRecoveryPanel({
     setLoading(true);
     setData(null);
     setError('');
-    fetch(`/api/pipelines/${encodeURIComponent(pipelineId)}/worker-recovery`, {
-      credentials: 'same-origin',
-      signal: controller.signal,
-    })
+    const query = selectedId
+      ? `?promotionId=${encodeURIComponent(selectedId)}`
+      : '';
+    fetch(
+      `/api/pipelines/${encodeURIComponent(pipelineId)}/worker-recovery${query}`,
+      {
+        credentials: 'same-origin',
+        signal: controller.signal,
+      },
+    )
       .then(async (response) => {
         const result = await response.json();
         if (!response.ok)
@@ -34,9 +50,10 @@ export function WorkerRecoveryPanel({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [pipelineId, revision]);
+  }, [pipelineId, selectedId, revision]);
   async function recover(action: 'cancel' | 'reconcile') {
-    if (!data?.promotion) return;
+    if (!data?.promotion || (selectedId && data.promotion.id !== selectedId))
+      return;
     setActing(true);
     setError('');
     try {
@@ -68,9 +85,25 @@ export function WorkerRecoveryPanel({
       aria-busy={loading || acting}
     >
       <p>
-        Inspect the pipeline lock before recovering an interrupted promotion.
-        This snapshot does not stop workers or release locks.
+        Inspect the work item reservations before recovering an interrupted
+        promotion. This snapshot does not stop workers or release locks.
       </p>
+      {active.length > 0 && (
+        <label>
+          Promotion to inspect
+          <select
+            value={selectedId}
+            disabled={acting}
+            onChange={(event) => setPromotionId(event.target.value)}
+          >
+            {active.map((job) => (
+              <option key={job.id} value={job.id}>
+                {job.branch} · {job.status.replaceAll('_', ' ')}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <button
         className="button"
         disabled={loading || acting}
@@ -113,13 +146,14 @@ export function WorkerRecoverySnapshot({ data }: { data: WorkerRecovery }) {
     <>
       {data.simulated && (
         <p className="notice">
-          SIMULATED · Local demo lock and worker state. No AWS request was made.
+          SIMULATED · Local demo reservation and worker state. No AWS request
+          was made.
         </p>
       )}
       <dl>
-        <dt>Lock owner (promotion ID)</dt>
+        <dt>Reservation owner (promotion ID)</dt>
         <dd>
-          <code>{data.lockOwner ?? 'No lock held'}</code>
+          <code>{data.lockOwner ?? 'No reservation held'}</code>
         </dd>
         <dt>Promotion state</dt>
         <dd>
@@ -149,7 +183,7 @@ export function WorkerRecoverySnapshot({ data }: { data: WorkerRecovery }) {
         <dd>
           {data.worker.terminal
             ? 'Confirmed for this snapshot'
-            : 'Unconfirmed; lock must be retained'}
+            : 'Unconfirmed; reservations must be retained'}
         </dd>
         <dt>Build ID</dt>
         <dd>
@@ -192,8 +226,8 @@ export function WorkerRecoverySnapshot({ data }: { data: WorkerRecovery }) {
       </ul>
       <p>
         Cancel checks for merged PRs, closes unmerged promotion PRs, resolves
-        open requests, and releases the matching lock. Reconcile worker records
-        failure and retains the lock.
+        open requests, and releases only its selected work items. Reconcile
+        worker records failure and retains its reservations.
       </p>
       <p>
         <a
