@@ -41,6 +41,7 @@ export const branchSchema = z
 export const repositorySchema = z
   .string()
   .regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/);
+export const MAX_PIPELINE_STAGES = 8;
 export const repositorySetupSchema = z
   .object({
     repository: repositorySchema,
@@ -53,7 +54,7 @@ export const repositorySetupSchema = z
         }),
       )
       .min(2)
-      .max(8),
+      .max(MAX_PIPELINE_STAGES),
   })
   .refine(
     (p) => new Set(p.stages.map((s) => s.branch)).size === p.stages.length,

@@ -78,4 +78,6 @@ console.log(
     ? 'Reattached promotion PR. Review/squash merge if needed, then Verify merged PR in the app.'
     : 'Recorded worker failure. Cancel the promotion in the app after reviewing the remote branch.',
 );
-console.log('The pipeline lock remains held until completion or cancellation.');
+console.log(
+  'The selected work items remain reserved until completion or cancellation.',
+);
