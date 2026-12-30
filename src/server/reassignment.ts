@@ -13,9 +13,9 @@ import { AppError, requireActive, requireReleaseManager } from './domain.js';
 import {
   get,
   list,
-  lock,
-  lockOwner,
-  unlock,
+  itemClaimOwner,
+  migratePromotionLocks,
+  releaseClaim,
   writeAll,
   type ReadCheck,
   type Write,
@@ -38,9 +38,18 @@ export async function reassignWorkItem(
   if (!pipeline) throw new AppError(404, 'Pipeline not found.');
   requireReleaseManager(actor, pipeline);
   requireActive(pipeline);
-  const heldBy = await lockOwner(pk);
+  await migratePromotionLocks(pk);
+  const currentItem = await get<WorkItem>(pk, `ITEM#${itemId}`);
+  if (!currentItem) throw new AppError(404, 'Work item not found.');
+  const scope =
+    currentItem.status === 'in_progress' ? 0 : currentItem.stageIndex + 1;
+  const heldBy = await itemClaimOwner(pk, itemId, scope);
   const owner = heldBy ?? randomUUID();
-  if (!heldBy) await lock(pk, owner);
+  const temporaryClaim = { pk, sk: `CLAIM#${itemId}`, owner, scope };
+  if (!heldBy)
+    await writeAll([], undefined, [{ pk, sk: 'LOCK' }], {
+      acquire: [temporaryClaim],
+    });
   try {
     const item = await get<WorkItem>(pk, `ITEM#${itemId}`);
     if (!item || item.pipelineId !== pipelineId)
@@ -84,6 +93,7 @@ export async function reassignWorkItem(
       (!job ||
         job.id !== heldBy ||
         job.pipelineId !== pipelineId ||
+        !job.itemIds.includes(item.id) ||
         !['conflict', 'awaiting_merge'].includes(job.status))
     ) {
       throw new AppError(
@@ -154,15 +164,20 @@ export async function reassignWorkItem(
     const checks: ReadCheck[] = [
       { pk: 'ORG', sk: `PIPELINE#${pipeline.id}`, expected: pipeline.version },
       { pk: 'ORG', sk: `USER#${data.ownerEmail}`, expected: target?.version },
-      ...(heldBy ? [{ pk, sk: 'LOCK' as const, owner }] : []),
+      ...(heldBy ? [{ pk, sk: `CLAIM#${itemId}`, owner }] : []),
     ];
     if (writes.length + checks.length + (heldBy ? 0 : 1) > 100)
       throw new AppError(
         409,
         'Too many open conflict requests to transfer atomically. Ask an installation operator to inspect this work item.',
       );
-    await writeAll(writes, heldBy ? undefined : { pk, owner }, checks);
+    await writeAll(
+      writes,
+      undefined,
+      checks,
+      heldBy ? {} : { release: [temporaryClaim] },
+    );
   } finally {
-    if (!heldBy) await unlock(pk, owner);
+    if (!heldBy) await releaseClaim(temporaryClaim);
   }
 }

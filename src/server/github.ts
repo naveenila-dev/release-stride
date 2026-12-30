@@ -1,3 +1,4 @@
+import { withMergeLock } from './merge-lock.js';
 import { Octokit } from '@octokit/rest';
 import { createAppAuth } from '@octokit/auth-app';
 import { config } from './config.js';
@@ -441,41 +442,91 @@ export async function mergePullRequest(
   base: string,
   head: string,
 ) {
-  const gh = await installation(pipeline),
-    repo = repoArgs(pipeline);
-  const { data: pr } = await gh.pulls.get({ ...repo, pull_number: prNumber });
-  // Validate before merging: a supplied PR number must never merge unrelated work.
-  validatePullRequestBranches(pr, pipeline.repository, base, head);
-  if (!pr.merged) {
-    if (pr.state !== 'open' || pr.draft)
-      throw new AppError(
-        409,
-        'The PR must be open and ready for review before promotion.',
-      );
-    try {
-      const result = await gh.pulls.merge({
-        ...repo,
-        pull_number: prNumber,
-        merge_method: 'squash',
-        sha: pr.head.sha,
-      });
-      if (!result.data.merged)
+  return withMergeLock(pipeline.repository, base, async () => {
+    const gh = await installation(pipeline),
+      repo = repoArgs(pipeline);
+    const { data: pr } = await gh.pulls.get({ ...repo, pull_number: prNumber });
+    // Validate before merging: a supplied PR number must never merge unrelated work.
+    validatePullRequestBranches(pr, pipeline.repository, base, head);
+    if (!pr.merged) {
+      if (pr.state !== 'open' || pr.draft)
         throw new AppError(
           409,
-          `GitHub could not merge PR #${prNumber}. ${result.data.message}`,
+          'The PR must be open and ready for review before promotion.',
         );
-    } catch (error) {
-      if (error instanceof AppError) throw error;
-      if ([403, 405, 409, 422].includes(Number(githubStatus(error))))
+      const target = (await gh.repos.getBranch({ ...repo, branch: base })).data
+        .commit.sha;
+      const comparison = (
+        await gh.repos.compareCommitsWithBasehead({
+          ...repo,
+          basehead: `${target}...${pr.head.sha}`,
+        })
+      ).data;
+      if (['behind', 'diverged'].includes(comparison.status)) {
+        try {
+          const update = await gh.pulls.updateBranch({
+            ...repo,
+            pull_number: prNumber,
+            expected_head_sha: pr.head.sha,
+          });
+          if (update.status !== 202)
+            throw new AppError(
+              502,
+              'GitHub did not confirm the PR branch update. Refresh the PR before retrying.',
+            );
+        } catch (error) {
+          if (error instanceof AppError) throw error;
+          if ([403, 409, 422].includes(Number(githubStatus(error))))
+            throw new AppError(
+              409,
+              `PR #${prNumber} needs the latest ${base} changes. Resolve conflicts or update its branch in GitHub, complete required reviews and checks, then retry Promote.`,
+            );
+          throw error;
+        }
+        // Never reuse approvals/checks from the old head or merge in the update request.
         throw new AppError(
           409,
-          `GitHub blocked PR #${prNumber}. Complete required reviews and checks, resolve conflicts, and retry Promote.`,
+          `Updated PR #${prNumber} with the latest ${base} changes. Wait for fresh checks and any required reviews, then retry Promote.`,
         );
-      throw error;
+      }
+      if (!['ahead', 'identical'].includes(comparison.status))
+        throw new AppError(
+          409,
+          'Could not verify the PR against the current target branch. Refresh and retry.',
+        );
+      const currentTarget = (
+        await gh.repos.getBranch({ ...repo, branch: base })
+      ).data.commit.sha;
+      if (currentTarget !== target)
+        throw new AppError(
+          409,
+          'The target branch changed during validation. Retry Promote against the latest branch.',
+        );
+      try {
+        const result = await gh.pulls.merge({
+          ...repo,
+          pull_number: prNumber,
+          merge_method: 'squash',
+          sha: pr.head.sha,
+        });
+        if (!result.data.merged)
+          throw new AppError(
+            409,
+            `GitHub could not merge PR #${prNumber}. ${result.data.message}`,
+          );
+      } catch (error) {
+        if (error instanceof AppError) throw error;
+        if ([403, 405, 409, 422].includes(Number(githubStatus(error))))
+          throw new AppError(
+            409,
+            `GitHub blocked PR #${prNumber}. Complete required reviews and checks, resolve conflicts, and retry Promote.`,
+          );
+        throw error;
+      }
     }
-  }
-  // Already merged PRs are safe to retry if saving app state previously failed.
-  return mergedCommit(pipeline, prNumber, base, head);
+    // Already merged PRs are safe to retry if saving app state previously failed.
+    return mergedCommit(pipeline, prNumber, base, head);
+  });
 }
 
 export async function closeDevelopmentPullRequests(
