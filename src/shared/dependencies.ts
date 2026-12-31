@@ -6,7 +6,9 @@ export function reachedStage(item: WorkItem, targetIndex: number) {
   return (
     ['ready', 'conflict'].includes(item.status) &&
     !!item.commitSha &&
-    item.stageIndex >= targetIndex
+    (item.hotfix
+      ? !!item.hotfix.appliedStages[String(targetIndex)]
+      : item.stageIndex >= targetIndex)
   );
 }
 
