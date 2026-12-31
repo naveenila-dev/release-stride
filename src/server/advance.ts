@@ -63,6 +63,7 @@ export async function advanceItems(
       if (
         items.some(
           (item) =>
+            !!item.hotfix ||
             item.stageIndex !== 0 ||
             !['in_progress', 'ready'].includes(item.status),
         )

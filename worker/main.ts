@@ -2,10 +2,10 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { get, list, save } from '../src/server/store.js';
-import { orderPromotion } from '../src/server/dependencies.js';
+import { get, list, save, promotionOwner } from '../src/server/store.js';
+import { promotionItems } from '../src/server/promotion-items.js';
 import { installation, repoArgs } from '../src/server/github.js';
-import { AppError, validateSelection } from '../src/server/domain.js';
+import { AppError } from '../src/server/domain.js';
 import type {
   Pipeline,
   Promotion,
@@ -46,16 +46,12 @@ async function run() {
     });
     const pipeline = (await get<Pipeline>('ORG', `PIPELINE#${pipelineId}`))!;
     if (!pipeline?.active) throw new Error('Pipeline is inactive.');
-    let items = await Promise.all(
-      job.itemIds.map(
-        async (itemId) => (await get<WorkItem>(pk, `ITEM#${itemId}`))!,
-      ),
-    );
-    validateSelection(items, job.targetIndex, pipeline);
-    items = orderPromotion(
+    if ((await promotionOwner(pk, job)) !== job.id)
+      throw new Error('Work item reservation changed.');
+    const items = promotionItems(
       await list<WorkItem>(pk, 'ITEM#'),
-      job.itemIds,
-      job.targetIndex,
+      job,
+      pipeline,
     );
     const gh = await installation(pipeline),
       repo = repoArgs(pipeline);
@@ -124,8 +120,8 @@ async function run() {
         ...repo,
         head: job.branch,
         base: pipeline.stages[job.targetIndex].branch,
-        title: `Promote ${items.map((i) => i.key).join(', ')}`,
-        body: `Selected work items, in order:\n${items.map((i) => `- ${i.key}: ${i.title} (${i.commitSha})`).join('\n')}\n\nReview the complete diff and require CI checks. Choose Promote in ReleaseStride to squash merge this PR, move the selected work items, and prepare the following stage PR. This records Git promotion; environment deployment is handled by your repository workflows.`,
+        title: `${job.kind ? 'Backport hotfix' : 'Promote'} ${items.map((i) => i.key).join(', ')}`,
+        body: `${job.kind ? 'Hotfix propagation: review this independent backport. Production Git progress is retained; merging records only this earlier stage. No next-stage PR is queued automatically.\n\n' : ''}Selected work items, in order:\n${items.map((i) => `- ${i.key}: ${i.title} (${i.commitSha})`).join('\n')}\n\nReview the complete diff and require CI checks. ${job.kind ? 'Use Merge backport in ReleaseStride to squash merge this PR and record this stage.' : 'Choose Promote in ReleaseStride to squash merge this PR, move the selected work items, and prepare the following stage PR.'} This records Git promotion; environment deployment is handled by your repository workflows.`,
       });
       await update({
         status: 'awaiting_merge',
