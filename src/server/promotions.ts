@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { CodeBuildClient, StartBuildCommand } from '@aws-sdk/client-codebuild';
-import { AppError, requireActive, validateSelection } from './domain.js';
+import { AppError, requireActive } from './domain.js';
 import { demo } from './config.js';
-import { orderPromotion } from './dependencies.js';
+import { promotionItems } from './promotion-items.js';
 import {
   get,
   list,
@@ -49,33 +49,32 @@ export async function queuePromotion(
   itemIds: string[],
   targetIndex: number,
   actor: string,
+  route?: { kind: 'hotfix_backport'; sourceSha: string; version: number },
 ) {
   const pk = `P#${pipeline.id}`;
   await migratePromotionLocks(pk);
   const fresh = await must<Pipeline>('ORG', `PIPELINE#${pipeline.id}`);
   requireActive(fresh);
   const all = await list<WorkItem>(pk, 'ITEM#');
-  const items = itemIds.map((id) => all.find((item) => item.id === id));
-  if (items.some((item) => !item))
-    throw new AppError(404, 'Work item not found.');
-  const selected = items as WorkItem[];
-  validateSelection(selected, targetIndex, fresh);
-  if (
-    all.some(
-      (item) =>
-        item.stageIndex === targetIndex - 1 &&
-        selected.some((peer) => peer.commitSha === item.commitSha) &&
-        !itemIds.includes(item.id),
-    )
-  )
+  if (fresh.version !== pipeline.version)
     throw new AppError(
       409,
-      'These work items share a squash commit. Select the complete group to avoid promoting unselected changes.',
+      'Pipeline changed. Refresh and review the release route.',
     );
-  const ordered = orderPromotion(all, itemIds, targetIndex);
+  const ordered = promotionItems(
+    all,
+    { ...route, pipelineId: pipeline.id, itemIds, targetIndex },
+    fresh,
+  );
+  if (route && ordered[0].version !== route.version)
+    throw new AppError(
+      409,
+      'Hotfix changed. Refresh before preparing a backport.',
+    );
   itemIds = ordered.map((item) => item.id);
   const id = randomUUID();
   const promotion: Promotion = {
+    ...(route ? { kind: route.kind, sourceSha: route.sourceSha } : {}),
     id,
     pipelineId: pipeline.id,
     itemIds,
@@ -148,7 +147,7 @@ export async function queuePromotion(
   await activity(
     pipeline.id,
     actor,
-    `Queued ${ordered.map((i) => i.key).join(', ')} → ${pipeline.stages[targetIndex].name}.`,
+    `Queued ${route ? 'hotfix backport ' : ''}${ordered.map((i) => i.key).join(', ')} → ${pipeline.stages[targetIndex].name}.`,
   );
   return promotion;
 }
@@ -168,6 +167,8 @@ export async function recordPromotion(
   const items = await Promise.all(
     job.itemIds.map((id) => must<WorkItem>(pk, `ITEM#${id}`)),
   );
+  if (job.kind || items.some((item) => item.hotfix))
+    promotionItems(items, job, pipeline);
   const requests = (await list<ConflictRequest>(pk, 'REQUEST#')).filter(
     (r) => r.promotionId === job.id && r.status === 'open',
   );
@@ -184,9 +185,25 @@ export async function recordPromotion(
         sk: `ITEM#${i.id}`,
         entity: {
           ...i,
-          stageIndex: job.targetIndex,
-          status: 'ready' as const,
-          commitSha: sha,
+          ...(job.kind === 'hotfix_backport'
+            ? {
+                hotfix: {
+                  ...i.hotfix!,
+                  appliedStages: {
+                    ...i.hotfix!.appliedStages,
+                    [job.targetIndex]: {
+                      sha,
+                      prNumber: job.prNumber!,
+                      mergedAt: now(),
+                    },
+                  },
+                },
+              }
+            : {
+                stageIndex: job.targetIndex,
+                status: 'ready' as const,
+                commitSha: sha,
+              }),
           version: i.version + 1,
         },
         expected: i.version,
@@ -222,6 +239,10 @@ export async function mergePromotion(
   const owner = randomUUID();
   await lock(pk, owner, job.targetIndex);
   try {
+    const fresh = await must<Pipeline>('ORG', `PIPELINE#${pipeline.id}`);
+    requireActive(fresh);
+    if (fresh.version !== pipeline.version)
+      throw new AppError(409, 'Pipeline changed. Refresh and retry.');
     job = await must<Promotion>(pk, `PROMO#${id}`);
     if (job.status === 'completed') return job;
     if (job.status !== 'awaiting_merge' || !job.prNumber)
@@ -234,17 +255,11 @@ export async function mergePromotion(
         409,
         'Work item reservation changed. Refresh and retry.',
       );
-    const items = await Promise.all(
-      job.itemIds.map((itemId) => must<WorkItem>(pk, `ITEM#${itemId}`)),
-    );
-    validateSelection(items, job.targetIndex, pipeline);
-    orderPromotion(
-      await list<WorkItem>(pk, 'ITEM#'),
-      job.itemIds,
-      job.targetIndex,
-    );
+    promotionItems(await list<WorkItem>(pk, 'ITEM#'), job, pipeline);
     const sha = demo
-      ? job.id.padEnd(40, '0').slice(0, 40)
+      ? job.kind
+        ? job.id.replaceAll('-', '').padEnd(40, '0').slice(0, 40)
+        : job.id.padEnd(40, '0').slice(0, 40)
       : await mergePullRequest(
           pipeline,
           job.prNumber,

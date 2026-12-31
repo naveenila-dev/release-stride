@@ -1,3 +1,4 @@
+import { initialStageIndex } from '../shared/hotfix.js';
 import type { Pipeline, QueuedWebhook, WorkItem } from '../shared/types.js';
 import { reconcileGithub } from './reconciliation.js';
 import { observeWebhook, finishWebhook } from './webhook-observation.js';
@@ -18,7 +19,7 @@ export async function processWebhook(
         ? (await list<WorkItem>(pk, 'ITEM#')).filter(
             (item) =>
               item.branch === push.branch &&
-              item.stageIndex === 0 &&
+              item.stageIndex === initialStageIndex(pipeline, item) &&
               item.status === 'in_progress',
           )
         : [];
@@ -28,7 +29,7 @@ export async function processWebhook(
       const fresh = await get<WorkItem>(pk, `ITEM#${item.id}`);
       if (
         fresh?.status === 'in_progress' &&
-        fresh.stageIndex === 0 &&
+        fresh.stageIndex === initialStageIndex(pipeline, fresh) &&
         fresh.sourcePr !== prNumber
       ) {
         await save(
