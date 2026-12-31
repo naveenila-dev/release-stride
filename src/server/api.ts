@@ -794,7 +794,7 @@ async function handle(request: Request): Promise<Response> {
     } catch {
       item.status = 'failed';
       item.error =
-        'Could not create the GitHub branch. Check repository access and create a new work item.';
+        'Could not create the GitHub branch. Check integration health, then use Retry branch creation. Existing branches or pull requests require operator inspection.';
     }
     await save(pk, `ITEM#${id}`, { ...item, version: 2 }, 1);
     await activity(
@@ -803,6 +803,15 @@ async function handle(request: Request): Promise<Response> {
       `${data.key}: ${item.status === 'failed' ? 'branch creation failed' : 'created branch ' + item.branch}${ownerEmail !== user.email ? ' for ' + ownerEmail : ''}.`,
     );
     return json(item, item.status === 'failed' ? 502 : 201);
+  }
+  const branchRetryMatch = tail.match(/^\/items\/([^/]+)\/retry-branch$/);
+  if (branchRetryMatch && method === 'POST') {
+    const { version } = z
+      .object({ version: z.number().int().positive() })
+      .parse(await body(request));
+    return json(
+      await retryWorkBranch(pipeline.id, branchRetryMatch[1], user, version),
+    );
   }
   const ownerMatch = tail.match(/^\/items\/([^/]+)\/owner$/);
   if (ownerMatch && method === 'POST') {

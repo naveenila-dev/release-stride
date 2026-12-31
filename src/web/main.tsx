@@ -58,6 +58,7 @@ async function request<T>(path: string, data?: unknown): Promise<T> {
   return json;
 }
 type Dialog =
+  | { type: 'retry-branch'; id: string }
   | { type: 'reassign'; id: string }
   | { type: 'dependencies'; id: string }
   | { type: 'deployments' }
@@ -917,6 +918,21 @@ function App() {
                                           Reassign owner
                                         </button>
                                       )}
+                                      {dev &&
+                                        item.status === 'failed' &&
+                                        (owner || manager) && (
+                                          <button
+                                            disabled={!pipeline.active || busy}
+                                            onClick={() =>
+                                              setDialog({
+                                                type: 'retry-branch',
+                                                id: item.id,
+                                              })
+                                            }
+                                          >
+                                            Retry branch creation
+                                          </button>
+                                        )}
                                       <button
                                         className="danger"
                                         disabled={
@@ -1472,36 +1488,50 @@ function App() {
       {dialog && (
         <Modal
           title={
-            dialog.type === 'reassign'
-              ? 'Reassign work item'
-              : dialog.type === 'dependencies'
-                ? 'Edit dependencies'
-                : dialog.type === 'deployments'
-                  ? 'Deployment tracking'
-                  : dialog.type === 'integration-health'
-                    ? 'Integration health'
-                    : dialog.type === 'worker-recovery'
-                      ? 'Worker recovery'
-                      : dialog.type === 'onboarding'
-                        ? 'First-run checklist'
-                        : dialog.type === 'readiness'
-                          ? 'Promotion readiness'
-                          : dialog.type === 'profile'
-                            ? 'Your profile'
-                            : dialog.type === 'setup'
-                              ? 'Organization setup'
-                              : dialog.type === 'discard'
-                                ? `Discard ${dialog.key}?`
-                                : dialog.type === 'pipeline'
-                                  ? 'Create a pipeline'
-                                  : dialog.type === 'item'
-                                    ? 'Create a work item'
-                                    : 'Request conflict resolution'
+            dialog.type === 'retry-branch'
+              ? 'Retry branch creation'
+              : dialog.type === 'reassign'
+                ? 'Reassign work item'
+                : dialog.type === 'dependencies'
+                  ? 'Edit dependencies'
+                  : dialog.type === 'deployments'
+                    ? 'Deployment tracking'
+                    : dialog.type === 'integration-health'
+                      ? 'Integration health'
+                      : dialog.type === 'worker-recovery'
+                        ? 'Worker recovery'
+                        : dialog.type === 'onboarding'
+                          ? 'First-run checklist'
+                          : dialog.type === 'readiness'
+                            ? 'Promotion readiness'
+                            : dialog.type === 'profile'
+                              ? 'Your profile'
+                              : dialog.type === 'setup'
+                                ? 'Organization setup'
+                                : dialog.type === 'discard'
+                                  ? `Discard ${dialog.key}?`
+                                  : dialog.type === 'pipeline'
+                                    ? 'Create a pipeline'
+                                    : dialog.type === 'item'
+                                      ? 'Create a work item'
+                                      : 'Request conflict resolution'
           }
           busy={busy}
           onClose={() => setDialog(null)}
         >
-          {dialog.type === 'reassign' && board ? (
+          {dialog.type === 'retry-branch' && board ? (
+            <BranchRetryReview
+              item={board.items.find((item) => item.id === dialog.id)!}
+              busy={busy}
+              simulated={identity.demo}
+              onRetry={(version) =>
+                act(
+                  () => post(`/items/${dialog.id}/retry-branch`, { version }),
+                  true,
+                )
+              }
+            />
+          ) : dialog.type === 'reassign' && board ? (
             <ReassignmentForm
               key={dialog.id}
               board={board}
