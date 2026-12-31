@@ -43,6 +43,7 @@ vi.mock('../src/server/merge-lock.js', () => ({
   ) => operation(),
 }));
 import {
+  createHotfixBranch,
   retryMissingBranch,
   findRepositoryInstallation,
   listRepositoryCollaborators,
@@ -1064,4 +1065,142 @@ describe('safe retry of missing work branches', () => {
       expect(mocks.updateBranch).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('production hotfix GitHub operations', () => {
+  const begin = vi.fn();
+  const hotfixItem: WorkItem = {
+    id: 'hotfix',
+    pipelineId: pipeline.id,
+    key: 'INCIDENT',
+    title: 'Fix production',
+    type: 'bug',
+    ownerId: 'owner',
+    ownerEmail: 'owner@example.com',
+    branch: 'work/000099',
+    stageIndex: 1,
+    status: 'in_progress',
+    version: 1,
+    createdAt: '',
+    hotfix: {
+      reason: 'Production invoice creation fails',
+      requestedBy: 'manager@example.com',
+      policyApprovedBy: 'manager@example.com',
+      policyApprovedAt: '2026-12-31T00:00:00Z',
+      baselineSha: 'a'.repeat(40),
+      appliedStages: {},
+    },
+  };
+  beforeEach(() => {
+    begin.mockReset();
+  });
+  it('saves the exact final-stage baseline before create-only branch creation', async () => {
+    mocks.getBranch.mockResolvedValue({
+      data: { name: 'main', commit: { sha: 'a'.repeat(40) } },
+    });
+    begin.mockImplementation(() => {
+      expect(mocks.createRef).not.toHaveBeenCalled();
+    });
+    await expect(
+      createHotfixBranch(pipeline, hotfixItem.branch, begin),
+    ).resolves.toBe('https://github.com/owner/repo/tree/work/000099');
+    expect(mocks.getBranch).toHaveBeenCalledExactlyOnceWith({
+      owner: 'owner',
+      repo: 'repo',
+      branch: 'main',
+    });
+    expect(begin).toHaveBeenCalledExactlyOnceWith('a'.repeat(40));
+    expect(mocks.createRef).toHaveBeenCalledExactlyOnceWith({
+      owner: 'owner',
+      repo: 'repo',
+      ref: 'refs/heads/work/000099',
+      sha: 'a'.repeat(40),
+    });
+  });
+  it.each([403, 404, 500])(
+    'does not create if the production baseline is unavailable (%s)',
+    async (status) => {
+      mocks.getBranch.mockRejectedValue({ status });
+      await expect(
+        createHotfixBranch(pipeline, hotfixItem.branch, begin),
+      ).rejects.toMatchObject({ status });
+      expect(begin).not.toHaveBeenCalled();
+      expect(mocks.createRef).not.toHaveBeenCalled();
+    },
+  );
+  it('does not create when persisting the baseline fails, or reset a colliding ref', async () => {
+    mocks.getBranch.mockResolvedValue({
+      data: { name: 'main', commit: { sha: 'a'.repeat(40) } },
+    });
+    begin.mockRejectedValueOnce(new Error('database conflict'));
+    await expect(
+      createHotfixBranch(pipeline, hotfixItem.branch, begin),
+    ).rejects.toThrow('database conflict');
+    expect(mocks.createRef).not.toHaveBeenCalled();
+    mocks.createRef.mockRejectedValue({ status: 422 });
+    await expect(
+      createHotfixBranch(pipeline, hotfixItem.branch, begin),
+    ).rejects.toMatchObject({ status: 422 });
+    expect(mocks.createRef).toHaveBeenCalledOnce();
+    expect(mocks.updateBranch).not.toHaveBeenCalled();
+  });
+  it('targets production rather than development for automatic hotfix PRs and preserves its recorded reason', async () => {
+    mocks.paginate.mockResolvedValue([]);
+    mocks.compareCommitsWithBasehead.mockResolvedValue({
+      data: { ahead_by: 1 },
+    });
+    mocks.create.mockResolvedValue({ data: { number: 92 } });
+    expect(await ensureDevelopmentPullRequest(pipeline, hotfixItem)).toBe(92);
+    expect(mocks.compareCommitsWithBasehead).toHaveBeenCalledWith({
+      owner: 'owner',
+      repo: 'repo',
+      basehead: 'main...work/000099',
+    });
+    expect(mocks.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        base: 'main',
+        head: 'work/000099',
+        body: expect.stringContaining(
+          'HOTFIX: Production invoice creation fails',
+        ),
+      }),
+    );
+    expect(mocks.create.mock.calls[0][0].body).toContain(
+      'environment deployment approvals still apply',
+    );
+  });
+  it('rediscovers an existing production PR without creating another', async () => {
+    mocks.paginate.mockResolvedValue([{ number: 92 }]);
+    expect(await ensureDevelopmentPullRequest(pipeline, hotfixItem)).toBe(92);
+    expect(mocks.paginate).toHaveBeenCalledWith(
+      mocks.list,
+      expect.objectContaining({ base: 'main', state: 'all' }),
+    );
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+  it('refuses to discard a hotfix PR merged during closure', async () => {
+    mocks.paginate.mockResolvedValue([
+      { number: 92, state: 'open', merged_at: null },
+    ]);
+    mocks.get.mockResolvedValue({
+      data: {
+        number: 92,
+        merged: true,
+        base: { ref: 'main', repo: { full_name: pipeline.repository } },
+        head: {
+          ref: hotfixItem.branch,
+          repo: { full_name: pipeline.repository },
+        },
+      },
+    });
+    await expect(
+      closeDevelopmentPullRequests(pipeline, hotfixItem),
+    ).rejects.toThrow('hotfix PR was merged');
+    expect(mocks.update).toHaveBeenCalledWith({
+      owner: 'owner',
+      repo: 'repo',
+      pull_number: 92,
+      state: 'closed',
+    });
+  });
 });
