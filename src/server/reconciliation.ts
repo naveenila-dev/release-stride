@@ -1,3 +1,4 @@
+import { initialStageIndex, initialMergeState } from '../shared/hotfix.js';
 import { randomUUID } from 'node:crypto';
 import { AppError, validatePullRequestBranches } from './domain.js';
 import { installation, mergedCommit, repoArgs } from './github.js';
@@ -103,20 +104,19 @@ export async function reconcileGithub(
   )) {
     await inspect(
       item.sourcePr!,
-      pipeline.stages[0].branch,
+      pipeline.stages[initialStageIndex(pipeline, item)].branch,
       item.branch,
       async (sha) => {
-        if (item.stageIndex !== 0 || item.status !== 'in_progress') return;
+        if (
+          item.stageIndex !== initialStageIndex(pipeline, item) ||
+          item.status !== 'in_progress'
+        )
+          return;
         await event(`${item.key}: reconciled merged PR #${item.sourcePr}.`, [
           {
             pk,
             sk: `ITEM#${item.id}`,
-            entity: {
-              ...item,
-              status: 'ready',
-              commitSha: sha,
-              version: item.version + 1,
-            },
+            entity: initialMergeState(pipeline, item, sha, item.sourcePr!),
             expected: item.version,
           },
         ]);
@@ -131,7 +131,7 @@ export async function reconcileGithub(
       ...repo,
       state: 'all',
       head: `${repo.owner}:${item.branch}`,
-      base: pipeline.stages[0].branch,
+      base: pipeline.stages[initialStageIndex(pipeline, item)].branch,
       per_page: 100,
     });
     if (!prs.length) continue;
@@ -139,7 +139,7 @@ export async function reconcileGithub(
     let merged: string | undefined;
     await inspect(
       number,
-      pipeline.stages[0].branch,
+      pipeline.stages[initialStageIndex(pipeline, item)].branch,
       item.branch,
       async (sha) => {
         merged = sha;
@@ -152,7 +152,7 @@ export async function reconcileGithub(
         entity: {
           ...item,
           sourcePr: number,
-          ...(merged ? { status: 'ready' as const, commitSha: merged } : {}),
+          ...(merged ? initialMergeState(pipeline, item, merged, number) : {}),
           version: item.version + 1,
         },
         expected: item.version,
