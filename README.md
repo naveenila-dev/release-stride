@@ -187,6 +187,14 @@ Close and reopen the form if the work version changes. Concurrent item/request/p
 
 Ownership is separate from access: the transfer does not remove the former owner's membership, release-manager role or GitHub access, and it does not grant the new owner repository permissions. Use Manage members for repository access and Organization setup for account revocation. Review other pipelines sharing the repository before revoking GitHub access. Bulk offboarding remains planned.
 
+## Retry failed work-branch creation
+
+When a work item shows `failed` before its first merge, its owner or a release manager can choose **More actions → Retry branch creation**. After repairing integration access, review the branch name and retry. The same card, branch number, owner and dependencies are retained. The branch is created from the current first-stage head, so its baseline can differ from the original attempt.
+
+The API verifies repository identity/access, the first-stage baseline, that the work branch is absent, and that no PR history uses that branch. Existing branches are never adopted, reset or deleted: a timeout may have hidden successful creation, or a collision may belong to unrelated work. Existing PR history also requires operator inspection. Creation uses a create-only GitHub request; a concurrent branch creation fails safely. Saved versions and the development-stage operation lock protect concurrent retries and configuration changes. Work reserved by a promotion cannot be retried.
+
+After an uncertain create response, refresh before retrying. A retry that attempts creation records its actor and outcome in Activity history. Items still `creating`, orphaned operation locks, and branches already present require [operator investigation](docs/aws-deployment.md#failed-work-branch-recovery); age alone is not evidence that an operation stopped. This action does not merge work or bypass reviews/checks. Local demo recovery is simulated; mocked tests do not establish live GitHub/AWS behavior.
+
 ## Work item dependencies
 
 Choose **Required work items** when creating a work item, or **More actions → Edit dependencies** on an In Progress card. Owners and release managers can edit up to 20 direct prerequisites from the same pipeline before the first development merge. Existing records without dependencies remain independent. Missing, failed or discarded references, self-dependencies, duplicate IDs and dependency cycles are rejected. Dependency edits use saved versions and the development-stage lock; close and reopen a stale form before retrying.
