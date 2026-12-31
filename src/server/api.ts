@@ -1,3 +1,15 @@
+import { initialStageIndex } from '../shared/hotfix.js';
+import {
+  backportHotfix,
+  createHotfix,
+  hotfixPolicySchema,
+  hotfixSchema,
+  mergeHotfix,
+  setHotfixPolicy,
+  discardHotfix,
+  prepareHotfix,
+} from './hotfixes.js';
+import { retryWorkBranch } from './branch-retry.js';
 import { reconcileGithub } from './reconciliation.js';
 import { onboarding } from './onboarding.js';
 import { appInstallationUrl } from './github.js';
@@ -437,13 +449,16 @@ async function handle(request: Request): Promise<Response> {
       head = job.branch;
     } else {
       const item = await must<WorkItem>(pk, `ITEM#${readinessMatch[2]}`);
-      if (item.stageIndex !== 0 || item.status !== 'in_progress')
+      if (
+        item.stageIndex !== initialStageIndex(pipeline, item) ||
+        item.status !== 'in_progress'
+      )
         throw new AppError(
           409,
           'Use the promotion PR readiness for work already merged into a stage.',
         );
       prNumber = item.sourcePr;
-      base = pipeline.stages[0].branch;
+      base = pipeline.stages[initialStageIndex(pipeline, item)].branch;
       head = item.branch;
       if (!prNumber && !demo) {
         const gh = await installation(pipeline),
@@ -461,7 +476,7 @@ async function handle(request: Request): Promise<Response> {
       if (!prNumber)
         throw new AppError(
           409,
-          'No development PR found. Push your commits and open a PR into the first stage, or choose Promote to prepare it.',
+          'No initial PR found. Push commits to the work branch. Use the Hotfixes view for a hotfix production PR, or Promote for normal development work.',
         );
     }
     return json(
@@ -677,6 +692,61 @@ async function handle(request: Request): Promise<Response> {
     return json({ ok: true });
   }
   requireActive(pipeline);
+  if (tail === '/hotfix-policy' && method === 'POST') {
+    return json(
+      await setHotfixPolicy(
+        pipeline.id,
+        user,
+        hotfixPolicySchema.parse(await body(request)),
+      ),
+    );
+  }
+  if (tail === '/hotfixes' && method === 'POST') {
+    const result = await createHotfix(
+      pipeline.id,
+      user,
+      hotfixSchema.parse(await body(request)),
+    );
+    return json(result, 201);
+  }
+  const hotfixMatch = tail.match(
+    /^\/hotfixes\/([^/]+)\/(merge|backport|discard|prepare)$/,
+  );
+  if (hotfixMatch && method === 'POST') {
+    const data = z
+      .object({
+        version: z.number().int().positive(),
+        targetIndex: z.number().int().optional(),
+      })
+      .parse(await body(request));
+    if (hotfixMatch[2] === 'prepare')
+      return json(
+        await prepareHotfix(pipeline.id, hotfixMatch[1], user, data.version),
+      );
+    if (hotfixMatch[2] === 'merge')
+      return json(
+        await mergeHotfix(pipeline.id, hotfixMatch[1], user, data.version),
+      );
+    if (hotfixMatch[2] === 'discard')
+      return json(
+        await discardHotfix(pipeline.id, hotfixMatch[1], user, data.version),
+      );
+    if (data.targetIndex === undefined)
+      throw new AppError(
+        400,
+        'Select an earlier stage for hotfix propagation.',
+      );
+    return json(
+      await backportHotfix(
+        pipeline.id,
+        hotfixMatch[1],
+        user,
+        data.targetIndex,
+        data.version,
+      ),
+      202,
+    );
+  }
   if (tail === '/items' && method === 'POST') {
     const { ownerEmail: requestedOwner, ...data } = itemSchema
         .extend({

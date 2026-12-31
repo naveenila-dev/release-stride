@@ -27,6 +27,12 @@ export type Pipeline = {
   stages: Stage[];
   members: string[];
   memberGithubLogins?: Record<string, string>;
+  hotfixPolicy?: {
+    enabled: boolean;
+    reason: string;
+    approvedBy: string;
+    approvedAt: string;
+  };
   releaseManagers?: string[];
   active: boolean;
   version: number;
@@ -59,8 +65,22 @@ export type WorkItem = {
   createdAt: string;
   version: number;
   dependencyIds?: string[];
+  hotfix?: {
+    reason: string;
+    requestedBy: string;
+    policyApprovedBy: string;
+    policyApprovedAt: string;
+    baselineSha?: string;
+    productionSha?: string;
+    appliedStages: Record<
+      string,
+      { sha: string; prNumber: number; mergedAt: string }
+    >;
+  };
 };
 export type Promotion = {
+  kind?: 'hotfix_backport';
+  sourceSha?: string;
   id: string;
   pipelineId: string;
   itemIds: string[];

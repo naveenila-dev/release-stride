@@ -161,7 +161,7 @@ export function canPromoteItem(
   busy: boolean,
 ) {
   const { pipeline } = board;
-  if (!pipeline.active || busy) return false;
+  if (!pipeline.active || busy || item.hotfix) return false;
   const manager =
     user.role === 'admin' || !!pipeline.releaseManagers?.includes(user.email);
   const targetIndex = item.status === 'in_progress' ? 0 : item.stageIndex + 1;

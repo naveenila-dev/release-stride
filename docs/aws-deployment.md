@@ -362,6 +362,14 @@ Verify in a disposable repository: squash merge a development PR directly in Git
 
 Accepted live deliveries now retry through the durable queue when GitHub is unavailable or app state changes concurrently. Use the delivery history and recovery steps below; use GitHub redelivery for receiver failures or **Reconcile GitHub** after restoring access. Inactive pipelines are not reconciled by webhooks, but release managers can manually check them. No scheduled polling or external notification channel is configured.
 
+## Hotfix rollout and recovery
+
+Deploy API, webhook processor, CodeBuild worker and frontend together before approving a pipeline hotfix route. The route defaults disabled. Optional pipeline policy, work-item hotfix metadata and backport promotion fields need no migration, CDK/IAM change, new secret, webhook registration or environment configuration. Runtime calls reuse existing repository Contents/Pull requests permissions, DynamoDB transactions and CodeBuild start/recovery permissions. Existing normal jobs retain their normal route; do not interrupt workers during a coordinated release.
+
+Hotfix branch creation records its final-stage baseline before creating the ref. Failed/creating records and orphaned operation locks require operator inspection; normal development retry cannot safely adopt them. Backport worker-start uncertainty retains item reservations. Use the existing matching-build worker recovery, merged-PR reattachment and cancellation procedures above; never release a claim based on age or mark a canceled backport as propagated. Initial and backport Git merges do not establish deployment success or QA acceptance.
+
+Plain rollback to a version without hotfix support is unsupported once hotfix records exist: older code can misread final-stage progress and backport completion. Finish/recover jobs, disable new production actions, retain all metadata and use a rollback build with equivalent hotfix-aware validation, dependency and completion semantics. Do not strip fields or delete locks to force a downgrade. See the [hotfix guide](hotfixes.md#rollout-and-compatibility) for the full workflow and the [development/QA/staging verification sequence](hotfixes.md#live-verification-still-required). Live GitHub/AWS behavior and recovery rehearsals remain unverified.
+
 ## Deployment tracking
 
 Deploy the API and frontend together, then open **Pipeline details → Check deployments**. Any pipeline member can inspect a stage's exact current branch commit. Approve **Deployments: Read-only** and **Actions: Read-only** on the GitHub App installation; missing grants show actionable warnings and do not affect promotion. No new AWS resources or data migration are required. GitHub is read on demand without webhook subscription changes or deployment writes.

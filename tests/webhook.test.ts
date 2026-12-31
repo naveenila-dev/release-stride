@@ -264,3 +264,30 @@ describe('signed push webhook', () => {
     expect(await get('P#webhook', 'WEBHOOK')).toEqual(before);
   });
 });
+
+it('routes a signed hotfix branch push through production PR discovery and keeps the item unmerged', async () => {
+  const hotfix: WorkItem = {
+    ...item,
+    stageIndex: 1,
+    hotfix: {
+      reason: 'Production invoice incident',
+      requestedBy: 'manager@example.com',
+      policyApprovedBy: 'manager@example.com',
+      policyApprovedAt: '',
+      baselineSha: 'a'.repeat(40),
+      appliedStages: {},
+    },
+    version: 2,
+  };
+  await save('P#webhook', 'ITEM#item', hotfix, 1);
+  expect((await githubWebhook(delivery())).status).toBe(200);
+  expect(mocks.ensure).toHaveBeenCalledWith(pipeline, hotfix);
+  expect(await get<WorkItem>('P#webhook', 'ITEM#item')).toMatchObject({
+    stageIndex: 1,
+    sourcePr: 42,
+    status: 'in_progress',
+    hotfix: { appliedStages: {} },
+  });
+  await githubWebhook(delivery());
+  expect((await get<WorkItem>('P#webhook', 'ITEM#item'))?.version).toBe(3);
+});

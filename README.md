@@ -15,6 +15,7 @@ ReleaseStride is developed as MIT open-source software. Current priorities are e
 - **Integration health:** Administrators and pipeline release managers can inspect GitHub App permissions, repository settings, stage branches and signed webhook processing, then download a redacted support report.
 - **GitHub release pipelines:** Configure multiple repositories with 2–8 ordered branch stages and automatically create missing stage branches.
 - **Work item tracking:** Create features, bug fixes, and tasks with an owner, reference key, and automatically numbered development branch.
+- **Production hotfixes:** Opt-in manager-approved production-baseline work, reviewed final-stage PRs and independently tracked earlier-stage backports.
 - **Selected change promotion:** Promote individual work items or groups using Git cherry-picks and GitHub pull requests.
 - **Conflict resolution:** Assign promotion conflicts to the affected developer and review the resulting resolution pull request.
 - **Pipeline permissions:** Give administrators, pipeline release managers, and developers access appropriate to their responsibilities.
@@ -70,7 +71,7 @@ If another session uses the default ports, stop it in its terminal or choose fre
 | History | Pipeline events, promotions, conflict requests |
 | Deployment tracking | On-demand exact stage-commit environment outcomes, logs and workflow runs; missing evidence remains unknown |
 
-**In Progress is the development column before Integration.** It represents unmerged work item branches, not an extra shared Git branch. Branches start only from the first stage (Integration by default). After GitHub review, Promote squash merges the PR, moves the card into Integration, and prepares its PR into the next stage. Each later Promote moves the card one stage forward and prepares the following PR, stopping at the final configured branch. Release managers control promotions after development. Select multiple cards in a stage to show **Promote selected** and move them together. The card checkbox is on the left and its caret menu offers promotion, GitHub PR review, and development-stage discard. Discard closes open PRs into the first stage, retains the branch and history, and refuses merged work.
+**In Progress is the development column before Integration.** It represents unmerged work item branches, not an extra shared Git branch. Regular work branches start from the first stage (Integration by default); the opt-in hotfix route starts from the final stage and is shown separately in Hotfixes. After GitHub review, Promote squash merges the PR, moves the card into Integration, and prepares its PR into the next stage. Each later Promote moves the card one stage forward and prepares the following PR, stopping at the final configured branch. Release managers control promotions after development. Select multiple cards in a stage to show **Promote selected** and move them together. The card checkbox is on the left and its caret menu offers promotion, GitHub PR review, and development-stage discard. Discard closes open PRs into the first stage, retains the branch and history, and refuses merged work.
 
 **Release managers and administrators can create work on behalf of pipeline members.** Choose the work item owner in the creation form; members awaiting their first sign-in can also be selected. Developers create their own work by default. The selected member owns development actions and conflict requests, while activity records who created the branch. Copy the branch name from its card to share it through your company’s communication channels.
 
@@ -186,6 +187,22 @@ The transfer updates the owner and every open conflict request for that item tog
 Close and reopen the form if the work version changes. Concurrent item/request/promotion changes, membership changes, account disabling or lock replacement cancel the entire transfer without partially changing ownership. The API checks the saved pipeline and recipient account in the same transaction as the transfer. No schema migration or additional GitHub/AWS permissions are required; deploy API and frontend together.
 
 Ownership is separate from access: the transfer does not remove the former owner's membership, release-manager role or GitHub access, and it does not grant the new owner repository permissions. Use Manage members for repository access and Organization setup for account revocation. Review other pipelines sharing the repository before revoking GitHub access. Bulk offboarding remains planned.
+
+## Production hotfix workflow
+
+Open **Hotfixes** in a pipeline. Administrators and release managers can approve a direct-to-final-stage incident route with a recorded policy reason; it starts disabled. Create a hotfix with an owner and incident reason to branch from the saved production baseline. A push opens its production PR, with **Prepare production PR** as a fallback. Complete GitHub reviews/checks, review the destination and choose **Merge hotfix**. Repository deployment gates and approval requirements remain authoritative.
+
+Production merge records only the final Git stage. Prepare an independent reviewed backport into each earlier stage, then use **Promotions → Merge backport**. The existing CodeBuild worker applies only the production hotfix commit at the destination; conflicts, reservations, worker recovery and cancellation use the normal machinery. The Hotfixes view retains per-stage PR/SHA evidence separately from the immutable production commit. It never infers earlier-stage acceptance or deployment success from a production merge. Ordinary work and dependencies continue to require destination-specific evidence.
+
+Deploy all runtime bundles together before enabling the route. No infrastructure, IAM, secret or schema migration is needed, but downgrading to code without hotfix-aware handling is unsupported once hotfix records exist. See [workflow, recovery, compatibility and unverified live checks](docs/hotfixes.md). Demo operations are simulated; mocked provider tests and local real-Git tests do not verify live AWS/GitHub behavior.
+
+## Retry failed work-branch creation
+
+When a work item shows `failed` before its first merge, its owner or a release manager can choose **More actions → Retry branch creation**. After repairing integration access, review the branch name and retry. The same card, branch number, owner and dependencies are retained. The branch is created from the current first-stage head, so its baseline can differ from the original attempt.
+
+The API verifies repository identity/access, the first-stage baseline, that the work branch is absent, and that no PR history uses that branch. Existing branches are never adopted, reset or deleted: a timeout may have hidden successful creation, or a collision may belong to unrelated work. Existing PR history also requires operator inspection. Creation uses a create-only GitHub request; a concurrent branch creation fails safely. Saved versions and the development-stage operation lock protect concurrent retries and configuration changes. Work reserved by a promotion cannot be retried.
+
+After an uncertain create response, refresh before retrying. A retry that attempts creation records its actor and outcome in Activity history. Items still `creating`, orphaned operation locks, and branches already present require [operator investigation](docs/aws-deployment.md#failed-work-branch-recovery); age alone is not evidence that an operation stopped. This action does not merge work or bypass reviews/checks. Local demo recovery is simulated; mocked tests do not establish live GitHub/AWS behavior.
 
 ## Work item dependencies
 
