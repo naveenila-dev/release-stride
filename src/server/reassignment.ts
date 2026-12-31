@@ -1,3 +1,4 @@
+import { initialStageIndex } from '../shared/hotfix.js';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type {
@@ -41,8 +42,11 @@ export async function reassignWorkItem(
   await migratePromotionLocks(pk);
   const currentItem = await get<WorkItem>(pk, `ITEM#${itemId}`);
   if (!currentItem) throw new AppError(404, 'Work item not found.');
-  const scope =
-    currentItem.status === 'in_progress' ? 0 : currentItem.stageIndex + 1;
+  const scope = currentItem.hotfix
+    ? initialStageIndex(pipeline, currentItem)
+    : currentItem.status === 'in_progress'
+      ? 0
+      : currentItem.stageIndex + 1;
   const heldBy = await itemClaimOwner(pk, itemId, scope);
   const owner = heldBy ?? randomUUID();
   const temporaryClaim = { pk, sk: `CLAIM#${itemId}`, owner, scope };
@@ -66,7 +70,11 @@ export async function reassignWorkItem(
       );
     if (
       item.status === 'discarded' ||
-      item.stageIndex === pipeline.stages.length - 1
+      (item.stageIndex === pipeline.stages.length - 1 &&
+        (!item.hotfix ||
+          pipeline.stages.every(
+            (_, index) => !!item.hotfix!.appliedStages[String(index)],
+          )))
     )
       throw new AppError(
         409,

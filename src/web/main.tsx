@@ -1,3 +1,4 @@
+import { HotfixPanel } from './hotfixes';
 import { BranchRetryReview } from './branch-retry';
 import { ReassignmentForm } from './reassignment';
 import { PipelineForm } from './pipeline-setup';
@@ -236,7 +237,7 @@ function App() {
     [busy, setBusy] = useState(false);
   const [query, setQuery] = useState(''),
     [tab, setTab] = useState<
-      'board' | 'promotions' | 'activity' | 'members' | 'details'
+      'board' | 'promotions' | 'activity' | 'members' | 'details' | 'hotfixes'
     >('board');
   const [organization, setOrganization] = useState<Organization>({
     name: 'ReleaseStride',
@@ -572,6 +573,7 @@ function App() {
                     [
                       { id: 'board', label: 'Pipeline board' },
                       { id: 'promotions', label: 'Promotions' },
+                      { id: 'hotfixes', label: 'Hotfixes' },
                       { id: 'activity', label: 'Activity history' },
                       {
                         id: 'members',
@@ -648,7 +650,9 @@ function App() {
                         label="FINAL GIT STAGE"
                         value={
                           board.items.filter(
-                            (i) => i.stageIndex === pipeline.stages.length - 1,
+                            (i) =>
+                              !i.hotfix &&
+                              i.stageIndex === pipeline.stages.length - 1,
                           ).length
                         }
                         detail="In the final Git stage"
@@ -682,6 +686,7 @@ function App() {
                         index = column - 1;
                       const stageItems = board.items.filter(
                         (i) =>
+                          !i.hotfix &&
                           i.status !== 'discarded' &&
                           (dev
                             ? i.stageIndex === 0 &&
@@ -1165,6 +1170,22 @@ function App() {
                     </section>
                   )}
                 </>
+              ) : tab === 'hotfixes' ? (
+                <HotfixPanel
+                  key={pipeline.id}
+                  board={board}
+                  user={identity.user}
+                  busy={busy}
+                  simulated={identity.demo}
+                  onAction={(path, data) => act(() => post(path, data))}
+                  onReadiness={(path) =>
+                    setDialog({
+                      type: 'readiness',
+                      endpoint: `${prefix}${path}`,
+                    })
+                  }
+                  onReassign={(id) => setDialog({ type: 'reassign', id })}
+                />
               ) : tab === 'promotions' ? (
                 <>
                   <section className="panel">
@@ -1201,6 +1222,9 @@ function App() {
                                 .join(', ')}{' '}
                               <span className="muted">→</span>{' '}
                               {pipeline.stages[job.targetIndex].name}
+                              {job.kind === 'hotfix_backport'
+                                ? ' · Hotfix backport'
+                                : ''}
                             </strong>
                             <small>
                               {new Date(job.createdAt).toLocaleString()} ·{' '}
@@ -1248,14 +1272,18 @@ function App() {
                                 disabled={busy || !pipeline.active}
                                 onClick={() =>
                                   act(() =>
-                                    post('/advance', {
-                                      itemIds: job.itemIds,
-                                      sourceIndex: job.targetIndex - 1,
-                                    }),
+                                    job.kind === 'hotfix_backport'
+                                      ? post(`/promotions/${job.id}/complete`)
+                                      : post('/advance', {
+                                          itemIds: job.itemIds,
+                                          sourceIndex: job.targetIndex - 1,
+                                        }),
                                   )
                                 }
                               >
-                                Merge & promote
+                                {job.kind === 'hotfix_backport'
+                                  ? 'Merge backport'
+                                  : 'Merge & promote'}
                               </button>
                             )}
                             {manager &&

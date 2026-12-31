@@ -279,3 +279,68 @@ describe('GitHub reconciliation', () => {
     });
   });
 });
+
+it('reconciles an external production hotfix merge without advancing earlier stages and remains idempotent', async () => {
+  const hotfix: WorkItem = {
+    ...item,
+    stageIndex: 1,
+    hotfix: {
+      reason: 'Production invoice incident',
+      requestedBy: 'manager@example.com',
+      policyApprovedBy: 'manager@example.com',
+      policyApprovedAt: '',
+      baselineSha: a,
+      appliedStages: {},
+    },
+  };
+  await save(`P#${pipeline.id}`, 'ITEM#item', { ...hotfix, version: 2 }, 1);
+  mocks.get.mockResolvedValue(pr(true, 'closed', 'main'));
+  await reconcileGithub(pipeline);
+  await reconcileGithub(pipeline);
+  const saved = (await get<WorkItem>(`P#${pipeline.id}`, 'ITEM#item'))!;
+  expect(saved).toMatchObject({
+    stageIndex: 1,
+    status: 'ready',
+    commitSha: b,
+    hotfix: {
+      productionSha: b,
+      appliedStages: { '1': { sha: b, prNumber: 10 } },
+    },
+  });
+  expect(saved.hotfix!.appliedStages['0']).toBeUndefined();
+  expect(mocks.merged).toHaveBeenCalledWith(pipeline, 10, 'main', 'work/1');
+  expect(saved.version).toBe(3);
+});
+
+it('discovers a hotfix PR at the production base when a merge arrives before push processing', async () => {
+  await save(
+    `P#${pipeline.id}`,
+    'ITEM#item',
+    {
+      ...item,
+      sourcePr: undefined,
+      stageIndex: 1,
+      hotfix: {
+        reason: 'Production invoice incident',
+        requestedBy: 'manager@example.com',
+        policyApprovedBy: 'manager@example.com',
+        policyApprovedAt: '',
+        baselineSha: a,
+        appliedStages: {},
+      },
+      version: 2,
+    },
+    1,
+  );
+  mocks.paginate.mockResolvedValue([{ number: 10 }]);
+  mocks.get.mockResolvedValue(pr(true, 'closed', 'main'));
+  await reconcileGithub(pipeline);
+  expect(mocks.paginate).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.objectContaining({ base: 'main' }),
+  );
+  expect(await get(`P#${pipeline.id}`, 'ITEM#item')).toMatchObject({
+    hotfix: { productionSha: b },
+    sourcePr: 10,
+  });
+});

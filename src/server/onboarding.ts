@@ -12,7 +12,9 @@ export function onboarding(
   const origin = new URL(appUrl).origin;
   const items =
     board?.items.filter(
-      (item) => !['creating', 'failed', 'discarded'].includes(item.status),
+      (item) =>
+        !item.hotfix &&
+        !['creating', 'failed', 'discarded'].includes(item.status),
     ) ?? [];
   const hasPr = (item: WorkItem) =>
     Number.isInteger(item.sourcePr) && item.sourcePr! > 0;
