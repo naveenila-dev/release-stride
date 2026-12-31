@@ -104,6 +104,7 @@ export function validateSelection(
   if (
     items.some(
       (i) =>
+        !!i.hotfix ||
         i.status !== 'ready' ||
         i.stageIndex !== targetIndex - 1 ||
         !i.commitSha,

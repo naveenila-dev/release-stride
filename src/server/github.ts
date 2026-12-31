@@ -1,3 +1,4 @@
+import { initialStageIndex } from '../shared/hotfix.js';
 import { withMergeLock } from './merge-lock.js';
 import { Octokit } from '@octokit/rest';
 import { createAppAuth } from '@octokit/auth-app';
@@ -408,6 +409,43 @@ export async function createBranch(pipeline: Pipeline, branch: string) {
   });
   return `https://github.com/${pipeline.repository}/tree/${branch}`;
 }
+// Save the exact production baseline before any ref creation is attempted.
+export async function createHotfixBranch(
+  pipeline: Pipeline,
+  branch: string,
+  beforeCreate: (sha: string) => Promise<void>,
+) {
+  const gh = await installation(pipeline, 4000),
+    repo = repoArgs(pipeline);
+  const { data: repository } = await gh.repos.get(repo);
+  if (
+    repository.full_name?.toLowerCase() !== pipeline.repository.toLowerCase() ||
+    repository.archived ||
+    repository.disabled
+  )
+    throw new AppError(
+      409,
+      'Verify repository access and active status before creating a hotfix.',
+    );
+  const production = pipeline.stages.at(-1)!.branch;
+  const { data: base } = await gh.repos.getBranch({
+    ...repo,
+    branch: production,
+  });
+  if (
+    base.name !== production ||
+    !/^[a-f0-9]{40}$/.test(base.commit?.sha ?? '')
+  )
+    throw new AppError(409, 'Could not verify the production branch baseline.');
+  await beforeCreate(base.commit.sha);
+  await gh.git.createRef({
+    ...repo,
+    ref: `refs/heads/${branch}`,
+    sha: base.commit.sha,
+  });
+  return `https://github.com/${pipeline.repository}/tree/${branch}`;
+}
+
 // Retry only a confirmed missing branch. Never adopt an existing ref after an
 // uncertain response or a name collision: its ownership cannot be established.
 export async function retryMissingBranch(
@@ -627,7 +665,7 @@ export async function closeDevelopmentPullRequests(
     ...repo,
     state: 'all',
     head: `${repo.owner}:${item.branch}`,
-    base: pipeline.stages[0].branch,
+    base: pipeline.stages[initialStageIndex(pipeline, item)].branch,
     per_page: 100,
   });
   if (prs.some((pr) => pr.merged_at))
@@ -638,8 +676,28 @@ export async function closeDevelopmentPullRequests(
   // Failed creation can mean the branch already belonged to someone else.
   for (const pr of prs.filter(
     (pr) => item.status === 'in_progress' && pr.state === 'open',
-  ))
+  )) {
     await gh.pulls.update({ ...repo, pull_number: pr.number, state: 'closed' });
+  }
+  if (item.hotfix) {
+    for (const summary of prs) {
+      const { data: pr } = await gh.pulls.get({
+        ...repo,
+        pull_number: summary.number,
+      });
+      validatePullRequestBranches(
+        pr,
+        pipeline.repository,
+        pipeline.stages.at(-1)!.branch,
+        item.branch,
+      );
+      if (pr.merged)
+        throw new AppError(
+          409,
+          'This hotfix PR was merged. Reconcile GitHub instead of discarding.',
+        );
+    }
+  }
 }
 
 // Reuse closed/merged PRs too: a later push must not undo a human decision to close one.
@@ -653,14 +711,14 @@ export async function ensureDevelopmentPullRequest(
     ...repo,
     state: 'all' as const,
     head: `${repo.owner}:${item.branch}`,
-    base: pipeline.stages[0].branch,
+    base: pipeline.stages[initialStageIndex(pipeline, item)].branch,
     per_page: 100,
   };
   const existing = (await gh.paginate(gh.pulls.list, query))[0];
   if (existing) return existing.number;
   const { data: comparison } = await gh.repos.compareCommitsWithBasehead({
     ...repo,
-    basehead: `${pipeline.stages[0].branch}...${item.branch}`,
+    basehead: `${pipeline.stages[initialStageIndex(pipeline, item)].branch}...${item.branch}`,
   });
   if (comparison.ahead_by === 0) return undefined; // Initial branch creation has no development commits.
   try {
@@ -668,9 +726,9 @@ export async function ensureDevelopmentPullRequest(
       await gh.pulls.create({
         ...repo,
         head: item.branch,
-        base: pipeline.stages[0].branch,
+        base: pipeline.stages[initialStageIndex(pipeline, item)].branch,
         title: `${item.key}: ${item.title}`,
-        body: `Work item: ${item.key}\nOwner: ${item.ownerEmail}\n\nReview this PR, then choose Promote in ReleaseStride to squash merge into ${pipeline.stages[0].branch} and prepare the next stage PR.`,
+        body: `${item.hotfix ? `HOTFIX: ${item.hotfix.reason}\nApproved route by ${item.hotfix.policyApprovedBy} at ${item.hotfix.policyApprovedAt}. Production baseline: ${item.hotfix.baselineSha}. Required GitHub reviews/checks and environment deployment approvals still apply. Earlier-stage propagation remains required after merge.\n\n` : ''}Work item: ${item.key}\nOwner: ${item.ownerEmail}\n\n${item.hotfix ? 'Review this PR, then use Merge hotfix in ReleaseStride. No earlier-stage acceptance or deployment success is inferred.' : `Review this PR, then choose Promote in ReleaseStride to squash merge into ${pipeline.stages[0].branch} and prepare the next stage PR.`}`,
       })
     ).data.number;
   } catch (error) {
