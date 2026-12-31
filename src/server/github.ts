@@ -408,6 +408,94 @@ export async function createBranch(pipeline: Pipeline, branch: string) {
   });
   return `https://github.com/${pipeline.repository}/tree/${branch}`;
 }
+// Retry only a confirmed missing branch. Never adopt an existing ref after an
+// uncertain response or a name collision: its ownership cannot be established.
+export async function retryMissingBranch(
+  pipeline: Pipeline,
+  branch: string,
+  beforeCreate: () => Promise<void>,
+) {
+  const gh = await installation(pipeline),
+    repo = repoArgs(pipeline);
+  // Six sequential GitHub requests must leave room for persistence within the
+  // hosted API's 29-second invocation limit.
+  const request = { timeout: 3000 };
+  let sha: string;
+  try {
+    const { data: repository } = await gh.repos.get({ ...repo, request });
+    if (
+      !Number.isSafeInteger(repository.id) ||
+      repository.id <= 0 ||
+      repository.full_name?.toLowerCase() !==
+        pipeline.repository.toLowerCase() ||
+      repository.archived ||
+      repository.disabled
+    )
+      throw new AppError(
+        409,
+        'Verify the configured repository is accessible and active before retrying.',
+      );
+    const { data: base } = await gh.repos.getBranch({
+      ...repo,
+      branch: pipeline.stages[0].branch,
+      request,
+    });
+    if (base.name !== pipeline.stages[0].branch || !base.commit?.sha)
+      throw new AppError(
+        409,
+        'Could not verify the development branch baseline. Check integration health before retrying.',
+      );
+    sha = base.commit.sha;
+    try {
+      await gh.repos.getBranch({ ...repo, branch, request });
+    } catch (error) {
+      if (githubStatus(error) !== 404) throw error;
+      // Verify repository access again before treating a 404 as a missing ref.
+      const { data: current } = await gh.repos.get({ ...repo, request });
+      if (
+        current.id !== repository.id ||
+        current.full_name?.toLowerCase() !== pipeline.repository.toLowerCase()
+      )
+        throw new AppError(
+          409,
+          'Repository access changed. Refresh integration health before retrying.',
+        );
+      const { data: prs } = await gh.pulls.list({
+        ...repo,
+        head: `${repo.owner}:${branch}`,
+        state: 'all',
+        per_page: 1,
+        page: 1,
+        request,
+      });
+      if (!Array.isArray(prs) || prs.length)
+        throw new AppError(
+          409,
+          'A pull request may already use this branch. Ask an installation operator to inspect its history; branch creation was not retried.',
+        );
+      await beforeCreate();
+      // createRef is create-only: a concurrent external creation fails safely.
+      await gh.git.createRef({
+        ...repo,
+        ref: `refs/heads/${branch}`,
+        sha,
+        request,
+      });
+      return `https://github.com/${pipeline.repository}/tree/${branch}`;
+    }
+    throw new AppError(
+      409,
+      'The branch already exists. Creation may have succeeded despite the earlier failure, or the name may belong to other work. Ask an installation operator to inspect it; it was not adopted or changed.',
+    );
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    throw new AppError(
+      502,
+      'Could not verify or create the missing branch. Check GitHub integration health, repository access, Contents write and Pull requests read permissions, branch rules and rate limits, then retry.',
+    );
+  }
+}
+
 export async function mergedCommit(
   pipeline: Pipeline,
   prNumber: number,
